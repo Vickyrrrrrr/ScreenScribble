@@ -1,0 +1,36 @@
+import XCTest
+@testable import ScreenScribble
+
+final class UpdateManagerTests: XCTestCase {
+    func testSemanticVersionParsingAndComparison() {
+        let v100 = SemanticVersion("v1.0.0")!
+        let v110 = SemanticVersion("1.1.0")!
+        let v111 = SemanticVersion("v1.1.1")!
+        let v120Beta = SemanticVersion("v1.2.0-beta.1")!
+        let v120 = SemanticVersion("1.2.0")!
+        let v1100 = SemanticVersion("1.10.0")!
+
+        XCTAssertLessThan(v100, v110)
+        XCTAssertLessThan(v110, v111)
+        XCTAssertLessThan(v111, v120Beta)
+        XCTAssertLessThan(v120Beta, v120)
+        XCTAssertLessThan(v120, v1100)
+        XCTAssertEqual(SemanticVersion("1.2"), SemanticVersion("v1.2.0"))
+        XCTAssertNil(SemanticVersion("not-a-version"))
+    }
+
+    func testChecksumParserExtractsMatchingSHA256() {
+        let sample = """
+        22770f3317ad4456d0607dc7eb9b8701aeeb318ad30b30e423f884dea655f581  ScreenScribble-v1.2.0-macos27-arm64.dmg
+        e4156d12ab978ccfe89ef2a16ccfe814fa3e9d85dd8d21bbe051613c691d8535  ScreenScribble-v1.2.0-macos27-arm64.zip
+        """
+
+        XCTAssertEqual(
+            ChecksumParser.expectedSHA256(for: "ScreenScribble-v1.2.0-macos27-arm64.zip", in: sample),
+            "e4156d12ab978ccfe89ef2a16ccfe814fa3e9d85dd8d21bbe051613c691d8535"
+        )
+        XCTAssertNil(
+            ChecksumParser.expectedSHA256(for: "ScreenScribble-v9.9.9-macos27-arm64.zip", in: sample)
+        )
+    }
+}

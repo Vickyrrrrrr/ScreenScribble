@@ -14,6 +14,7 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 - **Clear & Undo/Redo** (`C`, `⌘Z` / `⌘⇧Z`) — Instant one-click wipe with Undo support.
 - **Menu Bar First & Opt-In Toolbar** — Lives unobtrusively in the macOS menu bar (`LSUIElement`), dynamically updating its menu bar icon to match the active tool (and reverting to `scribble` when hidden). The floating Liquid Glass toolbar stays hidden on activation until toggled via the menu bar or `T`, with crisp hover feedback on every tool.
 - **Retained Drawings by Default** — Hiding the overlay (`Esc` or global hotkey `⌘⇧A`) preserves your strokes until cleared, with an optional **Auto-Clear on Hide** switch.
+- **Built-In GitHub Releases Updater** — Checks GitHub Releases once per day on launch (or manually from the menu bar / Settings), verifies the SHA-256 checksum via `CryptoKit`, clears quarantine attributes, swaps the app bundle atomically, and relaunches.
 
 ## Keyboard Shortcuts
 

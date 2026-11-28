@@ -5,11 +5,15 @@ import SwiftUI
 final class AppController {
     let state: SessionState
     let windowManager: OverlayWindowManager
+    let updateManager: UpdateManager
 
     init() {
         let session = SessionState()
         self.state = session
         self.windowManager = OverlayWindowManager(state: session)
+        let updater = UpdateManager()
+        self.updateManager = updater
+        updater.checkOnLaunchIfNeeded()
     }
 }
 
@@ -28,7 +32,7 @@ struct ScreenScribbleApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsView(state: controller.state)
+            SettingsView(state: controller.state, updateManager: controller.updateManager)
         }
     }
 
@@ -198,6 +202,31 @@ struct ScreenScribbleApp: App {
         ))
 
         Divider()
+
+        if let release = controller.updateManager.availableRelease {
+            Menu("Update Available (\(release.tagName))") {
+                Button("Install \(release.tagName) & Relaunch") {
+                    controller.windowManager.hideOverlay(suppressAutoClear: true)
+                    Task {
+                        await controller.updateManager.installAndRelaunch(release)
+                    }
+                }
+                .disabled(controller.updateManager.isBusy)
+
+                Button("View Release Notes on GitHub…") {
+                    controller.updateManager.openReleasesPage()
+                }
+            }
+        } else {
+            Button(controller.updateManager.isBusy ? "Checking for Updates…" : "Check for Updates…") {
+                wireSettingsAction()
+                state.onOpenSettings?()
+                Task {
+                    await controller.updateManager.checkForUpdates(userInitiated: true)
+                }
+            }
+            .disabled(controller.updateManager.isBusy)
+        }
 
         Button("Settings…") {
             wireSettingsAction()

@@ -4,11 +4,12 @@ import SwiftUI
 /// Unloaded completely when closed so idle memory and CPU remain minimal.
 struct SettingsView: View {
     @Bindable var state: SessionState
+    @Bindable var updateManager: UpdateManager
 
     var body: some View {
         TabView {
             Tab("General", systemImage: "gearshape") {
-                GeneralSettingsPane(state: state)
+                GeneralSettingsPane(state: state, updateManager: updateManager)
             }
 
             Tab("Tools & Board", systemImage: "paintbrush.pointed") {
@@ -19,7 +20,7 @@ struct SettingsView: View {
                 ShortcutsSettingsPane(state: state)
             }
         }
-        .frame(width: 520, height: 470)
+        .frame(width: 530, height: 540)
     }
 }
 
@@ -27,6 +28,7 @@ struct SettingsView: View {
 
 private struct GeneralSettingsPane: View {
     @Bindable var state: SessionState
+    @Bindable var updateManager: UpdateManager
     @State private var launchAtLogin: Bool = false
 
     var body: some View {
@@ -102,10 +104,66 @@ private struct GeneralSettingsPane: View {
                 }
                 .pickerStyle(.segmented)
             }
+
+            Section("Updates") {
+                Toggle("Check for Updates Automatically", isOn: $updateManager.checkAutomatically)
+
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Current Version: v\(updateManager.currentVersionString)")
+                        updateStatusLabel
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+
+                    if let release = updateManager.availableRelease {
+                        Button("View") {
+                            updateManager.openReleasesPage()
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button("Install \(release.tagName)") {
+                            Task {
+                                await updateManager.installAndRelaunch(release)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(updateManager.isBusy)
+                    } else {
+                        Button(updateManager.isBusy ? "Checking…" : "Check Now") {
+                            Task {
+                                await updateManager.checkForUpdates(userInitiated: true)
+                            }
+                        }
+                        .disabled(updateManager.isBusy)
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .onAppear {
             launchAtLogin = state.launchAtLogin
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatusLabel: some View {
+        switch updateManager.status {
+        case .idle:
+            Text("Checks GitHub Releases on launch (at most once every 24 hours).")
+        case .checking:
+            Text("Checking GitHub Releases…")
+        case .upToDate(let version):
+            Text("You're up to date (v\(version)).")
+        case .updateAvailable(let release):
+            Text("New release \(release.tagName) is ready to install.")
+                .foregroundStyle(.green)
+        case .installing(let step):
+            Text(step)
+        case .failed(let message):
+            Text(message)
+                .foregroundStyle(.orange)
         }
     }
 }
