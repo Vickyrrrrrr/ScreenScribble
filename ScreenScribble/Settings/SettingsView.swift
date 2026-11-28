@@ -108,14 +108,19 @@ private struct GeneralSettingsPane: View {
             Section("Updates") {
                 Toggle("Check for Updates Automatically", isOn: $updateManager.checkAutomatically)
 
-                HStack(alignment: .center) {
+                HStack(alignment: .center, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Current Version: v\(updateManager.currentVersionString)")
+                        Text("Current Version: v\(updateManager.currentVersionString) (build \(updateManager.currentBuildString))")
                         updateStatusLabel
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
+
+                    if updateManager.isBusy {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
 
                     if let release = updateManager.availableRelease {
                         Button("View") {
@@ -131,7 +136,7 @@ private struct GeneralSettingsPane: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(updateManager.isBusy)
                     } else {
-                        Button(updateManager.isBusy ? "Checking…" : "Check Now") {
+                        Button(updateManager.isInstalling ? "Installing…" : (updateManager.isChecking ? "Checking…" : "Check Now")) {
                             Task {
                                 await updateManager.checkForUpdates(userInitiated: true)
                             }
@@ -156,6 +161,9 @@ private struct GeneralSettingsPane: View {
             Text("Checking GitHub Releases…")
         case .upToDate(let version):
             Text("You're up to date (v\(version)).")
+        case .justUpdated(let version):
+            Text("Successfully updated to v\(version).")
+                .foregroundStyle(.green)
         case .updateAvailable(let release):
             Text("New release \(release.tagName) is ready to install.")
                 .foregroundStyle(.green)

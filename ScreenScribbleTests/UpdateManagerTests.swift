@@ -33,4 +33,16 @@ final class UpdateManagerTests: XCTestCase {
             ChecksumParser.expectedSHA256(for: "ScreenScribble-v9.9.9-macos27-arm64.zip", in: sample)
         )
     }
+
+    func testEmbeddedAppBundleVersionIsExpandedSemVer() {
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let buildVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+
+        XCTAssertNotNil(shortVersion)
+        XCTAssertNotNil(buildVersion)
+        XCTAssertFalse(shortVersion?.contains("$(") ?? true, "Info.plist version placeholder was not expanded")
+        let parsed = shortVersion.flatMap(SemanticVersion.init)
+        XCTAssertNotNil(parsed, "CFBundleShortVersionString '\(shortVersion ?? "")' must be valid SemVer")
+        XCTAssertGreaterThanOrEqual(parsed!, SemanticVersion("1.2.0")!)
+    }
 }

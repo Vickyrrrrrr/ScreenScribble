@@ -206,7 +206,8 @@ struct ScreenScribbleApp: App {
         if let release = controller.updateManager.availableRelease {
             Menu("Update Available (\(release.tagName))") {
                 Button("Install \(release.tagName) & Relaunch") {
-                    controller.windowManager.hideOverlay(suppressAutoClear: true)
+                    wireSettingsAction()
+                    state.onOpenSettings?()
                     Task {
                         await controller.updateManager.installAndRelaunch(release)
                     }
@@ -218,7 +219,7 @@ struct ScreenScribbleApp: App {
                 }
             }
         } else {
-            Button(controller.updateManager.isBusy ? "Checking for Updates…" : "Check for Updates…") {
+            Button(controller.updateManager.isInstalling ? "Installing Update…" : (controller.updateManager.isChecking ? "Checking for Updates…" : "Check for Updates…")) {
                 wireSettingsAction()
                 state.onOpenSettings?()
                 Task {

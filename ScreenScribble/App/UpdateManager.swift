@@ -99,6 +99,7 @@ final class UpdateManager {
         case idle
         case checking
         case upToDate(currentVersion: String)
+        case justUpdated(version: String)
         case updateAvailable(GitHubReleaseInfo)
         case installing(String)
         case failed(String)
@@ -107,6 +108,7 @@ final class UpdateManager {
     private enum DefaultsKey {
         static let autoCheckUpdates = "autoCheckUpdates"
         static let lastUpdateCheckDate = "lastUpdateCheckDate"
+        static let pendingUpdatedVersion = "pendingUpdatedVersion"
     }
 
     static let repositoryOwner = "pyjamacafe"
@@ -127,16 +129,27 @@ final class UpdateManager {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.0"
     }
 
+    var currentBuildString: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "1"
+    }
+
     var availableRelease: GitHubReleaseInfo? {
         if case .updateAvailable(let info) = status { return info }
         return nil
     }
 
+    var isChecking: Bool {
+        if case .checking = status { return true }
+        return false
+    }
+
+    var isInstalling: Bool {
+        if case .installing = status { return true }
+        return false
+    }
+
     var isBusy: Bool {
-        switch status {
-        case .checking, .installing: return true
-        default: return false
-        }
+        isChecking || isInstalling
     }
 
     init(defaults: UserDefaults = .standard, session: URLSession = .shared) {
@@ -146,6 +159,15 @@ final class UpdateManager {
             self.checkAutomatically = defaults.bool(forKey: DefaultsKey.autoCheckUpdates)
         } else {
             self.checkAutomatically = true
+        }
+
+        if let expectedVersion = defaults.string(forKey: DefaultsKey.pendingUpdatedVersion) {
+            defaults.removeObject(forKey: DefaultsKey.pendingUpdatedVersion)
+            if let expected = SemanticVersion(expectedVersion),
+               let current = SemanticVersion(currentVersionString),
+               current >= expected {
+                self.status = .justUpdated(version: currentVersionString)
+            }
         }
     }
 
@@ -308,6 +330,9 @@ final class UpdateManager {
 
             // 6. Launch detached swap-and-relaunch helper and terminate current process
             status = .installing("Relaunching \(release.tagName)…")
+            defaults.set(release.version.description, forKey: DefaultsKey.pendingUpdatedVersion)
+            defaults.synchronize()
+
             try launchSwapScript(
                 pid: ProcessInfo.processInfo.processIdentifier,
                 sourceAppPath: extractedApp.path,
@@ -317,6 +342,7 @@ final class UpdateManager {
 
             NSApplication.shared.terminate(nil)
         } catch {
+            defaults.removeObject(forKey: DefaultsKey.pendingUpdatedVersion)
             try? fm.removeItem(at: stagingDir)
             status = .failed(error.localizedDescription)
         }
@@ -401,9 +427,11 @@ final class UpdateManager {
         let scriptURL = URL(fileURLWithPath: stagingDirPath).appendingPathComponent("apply-update.sh")
         try script.write(to: scriptURL, atomically: true, encoding: .utf8)
 
+        // Detach via nohup so NSApplication.terminate cannot SIGHUP the swap script.
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [scriptURL.path, "\(pid)", sourceAppPath, targetAppPath, stagingDirPath]
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/nohup")
+        process.arguments = ["/bin/sh", scriptURL.path, "\(pid)", sourceAppPath, targetAppPath, stagingDirPath]
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()

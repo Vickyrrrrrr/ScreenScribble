@@ -136,6 +136,17 @@ jobs:
             CODE_SIGNING_ALLOWED=YES \
             build
 
+      - name: Verify embedded app version matches release tag
+        run: |
+          APP_PLIST="$RUNNER_TEMP/DerivedData/Build/Products/Release/ScreenScribble.app/Contents/Info.plist"
+          BUILT_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PLIST")
+          BUILT_BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PLIST")
+          echo "Embedded app version: ${BUILT_VERSION} (build ${BUILT_BUILD})"
+          if [[ "$BUILT_VERSION" != "$VERSION" ]]; then
+            echo "::error::CFBundleShortVersionString '${BUILT_VERSION}' does not match release version '${VERSION}'"
+            exit 1
+          fi
+
       - name: Package DMG, ZIP, and SHA-256 checksums
         run: |
           APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release/ScreenScribble.app"
