@@ -238,7 +238,7 @@ private struct ShortcutsSettingsPane: View {
             ShortcutRow(action: "Eraser Tool (Pen & Sharpie)", keys: "3 or E"),
             ShortcutRow(action: "Focus Spotlight", keys: "4 or F"),
             ShortcutRow(action: "Resize Focus Circle", keys: "Scroll or [ / ]"),
-            ShortcutRow(action: "Cycle Board Mode (Screen / White / Black)", keys: "5 or W"),
+            ShortcutRow(action: "Toggle Whiteboard / Board Backdrop", keys: "5 or W"),
             ShortcutRow(action: "Toggle Floating Toolbar", keys: "T"),
             ShortcutRow(action: "Clear Canvas", keys: "C"),
             ShortcutRow(action: "Undo / Redo", keys: "⌘Z / ⌘⇧Z"),

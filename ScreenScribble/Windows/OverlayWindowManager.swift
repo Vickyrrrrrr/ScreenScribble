@@ -298,7 +298,7 @@ final class OverlayWindowManager {
             state.selectTool(.focus)
             return true
         case "5", "w":
-            state.cycleBoardMode()
+            state.toggleBoardMode()
             return true
         case "t":
             state.toggleToolbar()

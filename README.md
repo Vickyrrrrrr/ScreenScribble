@@ -25,7 +25,7 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 | Eraser Tool (Pen & Sharpie) | `3` or `E` |
 | Focus Spotlight | `4` or `F` |
 | Resize Focus Circle | Scroll or `[` / `]` |
-| Cycle Board Mode (Screen / White / Black) | `5` or `W` |
+| Toggle Whiteboard / Board Backdrop | `5` or `W` |
 | Toggle Floating Toolbar | `T` |
 | Clear Canvas | `C` |
 | Undo / Redo | `⌘Z` / `⌘⇧Z` |

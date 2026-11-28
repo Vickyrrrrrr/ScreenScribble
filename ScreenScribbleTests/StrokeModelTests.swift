@@ -92,5 +92,12 @@ final class StrokeModelTests: XCTestCase {
         XCTAssertEqual(state.focusRadius, 40)
         state.focusRadius = 900
         XCTAssertEqual(state.focusRadius, 500)
+
+        // Whiteboard shortcut toggles between transparent and preferred board without cycling
+        XCTAssertEqual(state.boardMode, .transparent)
+        state.toggleBoardMode()
+        XCTAssertEqual(state.boardMode, .whiteboard)
+        state.toggleBoardMode()
+        XCTAssertEqual(state.boardMode, .transparent)
     }
 }

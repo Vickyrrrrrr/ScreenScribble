@@ -508,8 +508,12 @@ final class SessionState {
         }
     }
 
-    func cycleBoardMode() {
-        setBoardMode(boardMode.next)
+    func toggleBoardMode() {
+        if boardMode == .transparent {
+            setBoardMode(preferredBoardStyle)
+        } else {
+            setBoardMode(.transparent)
+        }
     }
 
     func togglePassThrough() {
