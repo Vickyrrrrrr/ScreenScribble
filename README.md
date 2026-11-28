@@ -36,6 +36,16 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 - **macOS 27.0+** (Apple Silicon or Intel)
 - **Xcode 27+** (Swift 6)
 
+## Installing from GitHub Releases
+
+1. Download the latest `.dmg` (or `.zip`) from [Releases](https://github.com/pyjamacafe/ScreenScribble/releases).
+2. Drag **ScreenScribble.app** into `/Applications`.
+3. Because prebuilt releases are ad-hoc signed (not Apple-notarized), clear the macOS quarantine attribute so Gatekeeper doesn't block first launch:
+
+```bash
+xattr -cr /Applications/ScreenScribble.app
+```
+
 ## Building & Running
 
 Open `ScreenScribble.xcodeproj` in Xcode and press `⌘R`, or build and test from the command line:

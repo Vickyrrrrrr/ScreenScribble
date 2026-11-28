@@ -181,15 +181,40 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DIST_DIR="$RUNNER_TEMP/dist"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           PRERELEASE_FLAG=""
           if [[ "$VERSION" == *-* ]]; then
             PRERELEASE_FLAG="--prerelease"
           fi
+
+          cat <<EOF > "$NOTES_FILE"
+          ## Installation (macOS 27 — Apple Silicon)
+
+          1. Download **\`ScreenScribble-${TAG}-macos27-arm64.dmg\`** (or the \`.zip\` archive) below.
+          2. Open the disk image and drag **ScreenScribble.app** into **\`/Applications\`**.
+          3. **Allow the app to run (clear macOS quarantine attribute):**
+             Because releases are currently ad-hoc signed and not Apple-notarized, macOS Gatekeeper may block the app on first launch. Run this command in **Terminal** after copying it to \`/Applications\`:
+
+             \`\`\`bash
+             xattr -cr /Applications/ScreenScribble.app
+             \`\`\`
+
+             *(Alternatively, try opening the app once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.)*
+
+          ### Verify Checksums
+
+          \`\`\`bash
+          shasum -a 256 -c ScreenScribble-${TAG}-SHA256.txt
+          \`\`\`
+
+          ---
+          EOF
 
           gh release create "$TAG" \
             "$DIST_DIR/ScreenScribble-${TAG}-macos27-arm64.dmg" \
             "$DIST_DIR/ScreenScribble-${TAG}-macos27-arm64.zip" \
             "$DIST_DIR/ScreenScribble-${TAG}-SHA256.txt" \
             --title "ScreenScribble ${TAG}" \
+            --notes-file "$NOTES_FILE" \
             --generate-notes \
             $PRERELEASE_FLAG
