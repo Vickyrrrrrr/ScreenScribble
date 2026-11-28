@@ -1,0 +1,195 @@
+name: Release (macOS 27)
+
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Optional version override (e.g. 1.0.1). Leave blank to use VERSION file.'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check-version:
+    name: Detect Version Bump
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.resolve.outputs.should_release }}
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      build_number: ${{ steps.resolve.outputs.build_number }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and check if release exists
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PBXPROJ="ScreenScribble.xcodeproj/project.pbxproj"
+          PBX_VERSION="$(grep -m1 'MARKETING_VERSION = ' "$PBXPROJ" | sed -E 's/.*MARKETING_VERSION = ([^;]+);.*/\1/')"
+          FILE_VERSION=""
+          if [[ -f VERSION ]]; then
+            FILE_VERSION="$(tr -d '[:space:]' < VERSION)"
+          fi
+
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.version }}" ]]; then
+            VERSION="${{ inputs.version }}"
+            VERSION="${VERSION#v}"
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            # Support bumping either VERSION or MARKETING_VERSION directly in Xcode.
+            CHANGED_FILES=""
+            if git rev-parse HEAD~1 >/dev/null 2>&1; then
+              CHANGED_FILES="$(git diff --name-only HEAD~1 HEAD)"
+            fi
+
+            if echo "$CHANGED_FILES" | grep -qx "VERSION" && [[ -n "$FILE_VERSION" ]]; then
+              VERSION="$FILE_VERSION"
+            elif echo "$CHANGED_FILES" | grep -qx "$PBXPROJ" && [[ -n "$PBX_VERSION" ]]; then
+              VERSION="$PBX_VERSION"
+            elif [[ -n "$FILE_VERSION" ]]; then
+              VERSION="$FILE_VERSION"
+            else
+              VERSION="$PBX_VERSION"
+            fi
+          fi
+
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid SemVer version '$VERSION'. Use format X.Y.Z (e.g. 1.0.0)."
+            exit 1
+          fi
+
+          TAG="v${VERSION}"
+          BUILD_NUMBER="$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$PBXPROJ" | sed -E 's/.*CURRENT_PROJECT_VERSION = ([0-9]+);.*/\1/')"
+          BUILD_NUMBER="${BUILD_NUMBER:-${GITHUB_RUN_NUMBER}}"
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists — skipping."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New version detected: ${TAG} (build ${BUILD_NUMBER}) — proceeding to release."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-release:
+    name: Build & Publish ${{ needs.check-version.outputs.tag }} (macOS 27)
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    runs-on: xcode-27
+
+    env:
+      VERSION: ${{ needs.check-version.outputs.version }}
+      TAG: ${{ needs.check-version.outputs.tag }}
+      BUILD_NUMBER: ${{ needs.check-version.outputs.build_number }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Print macOS 27 & Xcode 27 environment
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Run unit tests before releasing
+        run: |
+          xcodebuild \
+            -project ScreenScribble.xcodeproj \
+            -scheme ScreenScribble \
+            -destination 'platform=macOS,arch=arm64' \
+            test
+
+      - name: Build Release app bundle
+        run: |
+          xcodebuild \
+            -project ScreenScribble.xcodeproj \
+            -scheme ScreenScribble \
+            -configuration Release \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package DMG, ZIP, and SHA-256 checksums
+        run: |
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release/ScreenScribble.app"
+          DIST_DIR="$RUNNER_TEMP/dist"
+          DMG_STAGE="$RUNNER_TEMP/dmg-stage"
+          mkdir -p "$DIST_DIR" "$DMG_STAGE"
+
+          ZIP_NAME="ScreenScribble-${TAG}-macos27-arm64.zip"
+          DMG_NAME="ScreenScribble-${TAG}-macos27-arm64.dmg"
+          CHECKSUM_NAME="ScreenScribble-${TAG}-SHA256.txt"
+
+          # Create ZIP preserving macOS app bundle metadata and signatures
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$DIST_DIR/$ZIP_NAME"
+
+          # Create drag-to-Applications DMG
+          cp -R "$APP_PATH" "$DMG_STAGE/"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          hdiutil create \
+            -volname "ScreenScribble ${TAG}" \
+            -srcfolder "$DMG_STAGE" \
+            -ov \
+            -format UDZO \
+            "$DIST_DIR/$DMG_NAME"
+
+          # Generate SHA-256 checksums
+          (
+            cd "$DIST_DIR"
+            shasum -a 256 "$DMG_NAME" "$ZIP_NAME" > "$CHECKSUM_NAME"
+            cat "$CHECKSUM_NAME"
+          )
+
+      - name: Create Git tag if needed
+        run: |
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "Release $TAG"
+            git push origin "$TAG"
+          fi
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DIST_DIR="$RUNNER_TEMP/dist"
+          PRERELEASE_FLAG=""
+          if [[ "$VERSION" == *-* ]]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          gh release create "$TAG" \
+            "$DIST_DIR/ScreenScribble-${TAG}-macos27-arm64.dmg" \
+            "$DIST_DIR/ScreenScribble-${TAG}-macos27-arm64.zip" \
+            "$DIST_DIR/ScreenScribble-${TAG}-SHA256.txt" \
+            --title "ScreenScribble ${TAG}" \
+            --generate-notes \
+            $PRERELEASE_FLAG

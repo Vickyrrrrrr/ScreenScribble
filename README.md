@@ -48,6 +48,24 @@ xcodebuild -project ScreenScribble.xcodeproj -scheme ScreenScribble -destination
 xcodebuild -project ScreenScribble.xcodeproj -scheme ScreenScribble -configuration Release -destination 'platform=macOS' build
 ```
 
+## Releases (GitHub Actions on macOS 27)
+
+ScreenScribble includes automated **macOS 27 (`xcode-27`)** CI and Release workflows:
+
+- **CI (`.github/workflows/ci.yml`):** Runs unit tests and verifies Release builds on every push and pull request.
+- **Release (`.github/workflows/release.yml`):** Automatically runs tests, builds the macOS 27 `arm64` `.app`, packages `.dmg`, `.zip`, and SHA-256 checksums, tags `v<version>`, and publishes a GitHub Release whenever the version is bumped on `main` (or when a `v*.*.*` tag is pushed).
+
+To publish a new release:
+
+```bash
+./scripts/bump-version.sh 1.1.0
+git add VERSION ScreenScribble.xcodeproj/project.pbxproj
+git commit -m "Bump version to v1.1.0"
+git push origin main
+```
+
+Pre-release SemVer versions (such as `1.1.0-beta.1`) are automatically marked as pre-releases on GitHub.
+
 ## Architecture Highlights
 
 - **Zero-Rasterization Focus Spotlight (`FocusSpotlightLayer`):** Surrounds a single pre-rendered `2R × 2R` anti-aliased cutout tile with 4 solid `CALayer` strips; cursor movement only updates 5 GPU layer frames.
