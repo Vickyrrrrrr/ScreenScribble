@@ -1,6 +1,18 @@
 import CoreGraphics
 import QuartzCore
 
+/// Drawable stroke kinds managed by the vector canvas and selectively removable by the Eraser.
+enum StrokeKind: Sendable, Equatable {
+    case pen
+    case sharpie
+
+    var isErasable: Bool {
+        switch self {
+        case .pen, .sharpie: return true
+        }
+    }
+}
+
 /// Pure geometry helpers for O(1) incremental stroke smoothing, tight bounds, and fast eraser hit-testing.
 enum StrokeGeometry {
     static let minimumSampleDistance: CGFloat = 2.0
@@ -35,8 +47,8 @@ enum StrokeGeometry {
         return dx * dx + dy * dy
     }
 
-    /// Computes a tight bounding box around points, padded for stroke width and rounded caps.
-    static func boundingBox(for points: [CGPoint], lineWidth: CGFloat) -> CGRect {
+    /// Computes a tight bounding box around points, padded for stroke width, rounded caps, and optional glow/shadow.
+    static func boundingBox(for points: [CGPoint], lineWidth: CGFloat, extraPadding: CGFloat = 0) -> CGRect {
         guard let first = points.first else { return .zero }
         var minX = first.x
         var maxX = first.x
@@ -50,7 +62,7 @@ enum StrokeGeometry {
             if p.y > maxY { maxY = p.y }
         }
 
-        let pad = ceil(lineWidth * 0.5) + 2.0
+        let pad = ceil(lineWidth * 0.5) + 2.0 + ceil(extraPadding)
         return CGRect(
             x: floor(minX - pad),
             y: floor(minY - pad),
@@ -59,7 +71,7 @@ enum StrokeGeometry {
         )
     }
 
-    /// Builds a smooth quadratic midpoint path from decimated points, optionally translated by `-origin`.
+    /// Builds a smooth quadratic midpoint path from decimated points, optionally translated by `-offset`.
     static func buildSmoothedPath(from points: [CGPoint], offset: CGPoint = .zero) -> CGPath {
         let path = CGMutablePath()
         guard let first = points.first else { return path }
@@ -161,7 +173,7 @@ enum StrokeGeometry {
     }
 }
 
-/// Incremental O(1) path builder used while dragging with the Pen so earlier points are never recomputed.
+/// Incremental O(1) path builder shared by both Pen and Sharpie so strokes stay silky-smooth at 120Hz.
 struct IncrementalStrokeBuilder {
     private(set) var points: [CGPoint] = []
     private(set) var path = CGMutablePath()
@@ -176,11 +188,9 @@ struct IncrementalStrokeBuilder {
         path = CGMutablePath()
         points.append(point)
         path.move(to: point)
-        // Draw a minimal dot immediately so a simple click produces visible ink.
         path.addLine(to: point)
     }
 
-    /// Appends a sample if beyond decimation threshold. Returns true if the path changed.
     @discardableResult
     mutating func append(_ point: CGPoint) -> Bool {
         guard let last = points.last else {
@@ -192,7 +202,6 @@ struct IncrementalStrokeBuilder {
         }
 
         if points.count == 1 {
-            // Replace the initial single-point dot path cleanly with the first segment.
             let p0 = points[0]
             path = CGMutablePath()
             path.move(to: p0)
@@ -212,38 +221,132 @@ struct IncrementalStrokeBuilder {
     }
 }
 
-/// Immutable committed stroke backed by a tight-framed CAShapeLayer (never re-rasterized when new strokes are drawn).
+/// Shared 3-layer glowing Sharpie visual (outer halo + shadow, vibrant mid beam, bright white-hot core).
+/// Uses pure Core Animation CAShapeLayers over the exact same smooth quadratic CGPath as Pen.
+@MainActor
+final class SharpieStrokeLayer: CALayer {
+    nonisolated static let baseLineWidth: CGFloat = 6.0
+    nonisolated static let glowPadding: CGFloat = 18.0
+
+    private let haloLayer = CAShapeLayer()
+    private let beamLayer = CAShapeLayer()
+    private let coreLayer = CAShapeLayer()
+
+    override init() {
+        super.init()
+        MainActor.assumeIsolated {
+            setupSublayers()
+        }
+    }
+
+    override init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func setupSublayers() {
+        actions = Self.noActions
+        masksToBounds = false
+
+        for sub in [haloLayer, beamLayer, coreLayer] {
+            sub.actions = Self.noActions
+            sub.fillColor = nil
+            sub.lineCap = .round
+            sub.lineJoin = .round
+            addSublayer(sub)
+        }
+
+        haloLayer.shadowOffset = .zero
+        haloLayer.shadowRadius = 7.5
+        haloLayer.shadowOpacity = 0.78
+    }
+
+    func configure(color: CGColor, lineWidth: CGFloat = SharpieStrokeLayer.baseLineWidth, contentsScale: CGFloat) {
+        self.contentsScale = contentsScale
+        for sub in [haloLayer, beamLayer, coreLayer] {
+            sub.contentsScale = contentsScale
+        }
+
+        haloLayer.strokeColor = color.copy(alpha: 0.42) ?? color
+        haloLayer.lineWidth = lineWidth * 2.2
+        haloLayer.shadowColor = color
+
+        beamLayer.strokeColor = color.copy(alpha: 0.92) ?? color
+        beamLayer.lineWidth = lineWidth
+
+        coreLayer.strokeColor = CGColor(red: 1, green: 1, blue: 1, alpha: 0.94)
+        coreLayer.lineWidth = max(1.8, lineWidth * 0.40)
+    }
+
+    func setPath(_ path: CGPath?) {
+        haloLayer.path = path
+        beamLayer.path = path
+        coreLayer.path = path
+    }
+
+    private static let noActions: [String: CAAction] = [
+        "path": NSNull(),
+        "frame": NSNull(),
+        "bounds": NSNull(),
+        "position": NSNull(),
+        "opacity": NSNull(),
+        "strokeColor": NSNull(),
+        "lineWidth": NSNull(),
+        "shadowColor": NSNull()
+    ]
+}
+
+/// Immutable committed stroke (Pen or Sharpie) backed by a tight-framed Core Animation layer.
 @MainActor
 final class CommittedStroke {
     let id = UUID()
+    let kind: StrokeKind
     let points: [CGPoint]
     let boundingBox: CGRect
     let lineWidth: CGFloat
     let color: CGColor
-    let layer: CAShapeLayer
+    let layer: CALayer
 
-    init(points: [CGPoint], lineWidth: CGFloat, color: CGColor, contentsScale: CGFloat) {
+    init(kind: StrokeKind, points: [CGPoint], lineWidth: CGFloat, color: CGColor, contentsScale: CGFloat) {
+        self.kind = kind
         self.points = points
         self.lineWidth = lineWidth
         self.color = color
-        let bounds = StrokeGeometry.boundingBox(for: points, lineWidth: lineWidth)
-        self.boundingBox = bounds
 
-        let shape = CAShapeLayer()
-        shape.actions = [
-            "path": NSNull(),
-            "position": NSNull(),
-            "bounds": NSNull(),
-            "opacity": NSNull()
-        ]
-        shape.frame = bounds
-        shape.contentsScale = contentsScale
-        shape.fillColor = nil
-        shape.strokeColor = color
-        shape.lineWidth = lineWidth
-        shape.lineCap = .round
-        shape.lineJoin = .round
-        shape.path = StrokeGeometry.buildSmoothedPath(from: points, offset: bounds.origin)
-        self.layer = shape
+        let extraPad: CGFloat = (kind == .sharpie) ? SharpieStrokeLayer.glowPadding : 0
+        let bounds = StrokeGeometry.boundingBox(for: points, lineWidth: lineWidth, extraPadding: extraPad)
+        self.boundingBox = bounds
+        let localPath = StrokeGeometry.buildSmoothedPath(from: points, offset: bounds.origin)
+
+        switch kind {
+        case .pen:
+            let shape = CAShapeLayer()
+            shape.actions = [
+                "path": NSNull(),
+                "position": NSNull(),
+                "bounds": NSNull(),
+                "opacity": NSNull()
+            ]
+            shape.frame = bounds
+            shape.contentsScale = contentsScale
+            shape.fillColor = nil
+            shape.strokeColor = color
+            shape.lineWidth = lineWidth
+            shape.lineCap = .round
+            shape.lineJoin = .round
+            shape.path = localPath
+            self.layer = shape
+
+        case .sharpie:
+            let sharpie = SharpieStrokeLayer()
+            sharpie.frame = bounds
+            sharpie.configure(color: color, lineWidth: lineWidth, contentsScale: contentsScale)
+            sharpie.setPath(localPath)
+            self.layer = sharpie
+        }
     }
 }

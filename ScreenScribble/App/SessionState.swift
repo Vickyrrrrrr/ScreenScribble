@@ -8,7 +8,7 @@ import SwiftUI
 
 enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
     case pen
-    case laser
+    case sharpie
     case eraser
     case focus
 
@@ -17,25 +17,18 @@ enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .pen: return "Pen"
-        case .laser: return "Laser Pointer"
+        case .sharpie: return "Sharpie"
         case .eraser: return "Eraser"
         case .focus: return "Focus"
         }
     }
 
-    var shortTitle: String {
-        switch self {
-        case .pen: return "Pen"
-        case .laser: return "Laser"
-        case .eraser: return "Eraser"
-        case .focus: return "Focus"
-        }
-    }
+    var shortTitle: String { title }
 
     var symbolName: String {
         switch self {
         case .pen: return "pencil.tip"
-        case .laser: return "laser.burst"
+        case .sharpie: return "highlighter"
         case .eraser: return "eraser.fill"
         case .focus: return "circle.dashed.inset.filled"
         }
@@ -44,7 +37,7 @@ enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
     var shortcutBadge: String {
         switch self {
         case .pen: return "1"
-        case .laser: return "2"
+        case .sharpie: return "2"
         case .eraser: return "3"
         case .focus: return "4"
         }
@@ -125,9 +118,7 @@ enum PenColor: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var swiftUIColor: Color {
-        Color(nsColor: nsColor)
-    }
+    var swiftUIColor: Color { Color(nsColor: nsColor) }
 
     var nsColor: NSColor {
         switch self {
@@ -141,9 +132,7 @@ enum PenColor: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var cgColor: CGColor {
-        nsColor.cgColor
-    }
+    var cgColor: CGColor { nsColor.cgColor }
 }
 
 enum PenWidth: String, CaseIterable, Identifiable, Sendable {
@@ -178,7 +167,7 @@ enum PenWidth: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-enum LaserColor: String, CaseIterable, Identifiable, Sendable {
+enum SharpieColor: String, CaseIterable, Identifiable, Sendable {
     case red
     case cyan
     case lime
@@ -299,11 +288,14 @@ struct HotkeyShortcut: Codable, Equatable, Sendable {
 @MainActor
 @Observable
 final class SessionState {
+    static let focusRadiusRange: ClosedRange<CGFloat> = 40...500
+
     private enum DefaultsKey {
         static let penColor = "penColor"
         static let penWidth = "penWidth"
-        static let laserColor = "laserColor"
-        static let laserFadeDuration = "laserFadeDuration"
+        static let sharpieColor = "sharpieColor"
+        static let sharpiePersistent = "sharpiePersistent"
+        static let sharpieFadeDuration = "sharpieFadeDuration"
         static let focusRadius = "focusRadius"
         static let focusDimOpacity = "focusDimOpacity"
         static let autoClearOnHide = "autoClearOnHide"
@@ -315,12 +307,19 @@ final class SessionState {
 
     // Live overlay state
     var isOverlayVisible: Bool = false
+    /// Floating toolbar stays hidden on activation by default; controlled via its own toggle / shortcut `T`.
+    var isToolbarVisible: Bool = false
     var isPassThrough: Bool = false
     var activeTool: AnnotationTool = .pen
     var boardMode: BoardMode = .transparent
     var canUndo: Bool = false
     var canRedo: Bool = false
     var hasStrokes: Bool = false
+
+    /// Menu bar icon reflects the active tool while overlay is active, and reverts to `scribble` when hidden.
+    var menuBarSymbolName: String {
+        isOverlayVisible ? activeTool.symbolName : "scribble"
+    }
 
     // Persisted preferences
     var penColor: PenColor {
@@ -331,25 +330,32 @@ final class SessionState {
         didSet { defaults.set(penWidth.rawValue, forKey: DefaultsKey.penWidth) }
     }
 
-    var laserColor: LaserColor {
+    var sharpieColor: SharpieColor {
         didSet {
-            defaults.set(laserColor.rawValue, forKey: DefaultsKey.laserColor)
+            defaults.set(sharpieColor.rawValue, forKey: DefaultsKey.sharpieColor)
             onVisualConfigChanged?()
         }
     }
 
-    var laserFadeDuration: Double {
+    /// When true, Sharpie strokes stay on canvas until erased or cleared; when false, they fade out after `sharpieFadeDuration`.
+    var sharpiePersistent: Bool {
         didSet {
-            let clamped = min(max(laserFadeDuration, 0.35), 2.5)
-            if clamped != laserFadeDuration { laserFadeDuration = clamped; return }
-            defaults.set(laserFadeDuration, forKey: DefaultsKey.laserFadeDuration)
+            defaults.set(sharpiePersistent, forKey: DefaultsKey.sharpiePersistent)
+        }
+    }
+
+    var sharpieFadeDuration: Double {
+        didSet {
+            let clamped = min(max(sharpieFadeDuration, 0.35), 3.0)
+            if clamped != sharpieFadeDuration { sharpieFadeDuration = clamped; return }
+            defaults.set(sharpieFadeDuration, forKey: DefaultsKey.sharpieFadeDuration)
             onVisualConfigChanged?()
         }
     }
 
     var focusRadius: CGFloat {
         didSet {
-            let clamped = min(max(focusRadius, 56), 420)
+            let clamped = min(max(focusRadius, Self.focusRadiusRange.lowerBound), Self.focusRadiusRange.upperBound)
             if clamped != focusRadius { focusRadius = clamped; return }
             defaults.set(Double(focusRadius), forKey: DefaultsKey.focusRadius)
             onVisualConfigChanged?()
@@ -410,6 +416,7 @@ final class SessionState {
     @ObservationIgnored var onUndo: (() -> Void)?
     @ObservationIgnored var onRedo: (() -> Void)?
     @ObservationIgnored var onPassThroughChanged: (() -> Void)?
+    @ObservationIgnored var onToolbarVisibilityChanged: (() -> Void)?
     @ObservationIgnored var onToolOrBoardChanged: (() -> Void)?
     @ObservationIgnored var onVisualConfigChanged: (() -> Void)?
     @ObservationIgnored var onHotkeyChanged: ((HotkeyShortcut) -> Void)?
@@ -418,11 +425,22 @@ final class SessionState {
         self.defaults = defaults
         self.penColor = defaults.string(forKey: DefaultsKey.penColor).flatMap(PenColor.init(rawValue:)) ?? .red
         self.penWidth = defaults.string(forKey: DefaultsKey.penWidth).flatMap(PenWidth.init(rawValue:)) ?? .medium
-        self.laserColor = defaults.string(forKey: DefaultsKey.laserColor).flatMap(LaserColor.init(rawValue:)) ?? .red
-        let savedFade = defaults.double(forKey: DefaultsKey.laserFadeDuration)
-        self.laserFadeDuration = savedFade > 0 ? min(max(savedFade, 0.35), 2.5) : 0.95
+        self.sharpieColor = defaults.string(forKey: DefaultsKey.sharpieColor).flatMap(SharpieColor.init(rawValue:)) ?? .red
+
+        if defaults.object(forKey: DefaultsKey.sharpiePersistent) != nil {
+            self.sharpiePersistent = defaults.bool(forKey: DefaultsKey.sharpiePersistent)
+        } else {
+            self.sharpiePersistent = true
+        }
+
+        let savedFade = defaults.double(forKey: DefaultsKey.sharpieFadeDuration)
+        self.sharpieFadeDuration = savedFade > 0 ? min(max(savedFade, 0.35), 3.0) : 1.0
+
         let savedRadius = defaults.double(forKey: DefaultsKey.focusRadius)
-        self.focusRadius = savedRadius > 0 ? CGFloat(min(max(savedRadius, 56), 420)) : 135
+        self.focusRadius = savedRadius > 0
+            ? CGFloat(min(max(savedRadius, Double(Self.focusRadiusRange.lowerBound)), Double(Self.focusRadiusRange.upperBound)))
+            : 135
+
         let savedDim = defaults.double(forKey: DefaultsKey.focusDimOpacity)
         self.focusDimOpacity = savedDim > 0 ? min(max(savedDim, 0.20), 0.90) : 0.62
         self.autoClearOnHide = defaults.bool(forKey: DefaultsKey.autoClearOnHide)
@@ -451,6 +469,15 @@ final class SessionState {
         onHideOverlay?()
     }
 
+    func toggleToolbar() {
+        setToolbarVisible(!isToolbarVisible)
+    }
+
+    func setToolbarVisible(_ visible: Bool) {
+        isToolbarVisible = visible
+        onToolbarVisibilityChanged?()
+    }
+
     func selectTool(_ tool: AnnotationTool, ensureVisible: Bool = false) {
         activeTool = tool
         if isPassThrough {
@@ -468,7 +495,6 @@ final class SessionState {
         boardMode = mode
         if mode != .transparent {
             preferredBoardStyle = mode
-            // Ensure pen stays readable when switching directly to a light/dark board
             if mode == .whiteboard && penColor == .white {
                 penColor = .black
             } else if mode == .blackboard && penColor == .black {
@@ -484,14 +510,6 @@ final class SessionState {
 
     func cycleBoardMode() {
         setBoardMode(boardMode.next)
-    }
-
-    func toggleBoardMode() {
-        if boardMode == .transparent {
-            setBoardMode(preferredBoardStyle)
-        } else {
-            setBoardMode(.transparent)
-        }
     }
 
     func togglePassThrough() {
@@ -512,6 +530,6 @@ final class SessionState {
     }
 
     func adjustFocusRadius(by delta: CGFloat) {
-        focusRadius = min(max(focusRadius + delta, 56), 420)
+        focusRadius = min(max(focusRadius + delta, Self.focusRadiusRange.lowerBound), Self.focusRadiusRange.upperBound)
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Native macOS 27 Liquid Glass Settings / Preferences window.
+/// Native macOS 27 Liquid Glass Settings / Preferences window with tabs on top.
 /// Unloaded completely when closed so idle memory and CPU remain minimal.
 struct SettingsView: View {
     @Bindable var state: SessionState
@@ -19,8 +19,7 @@ struct SettingsView: View {
                 ShortcutsSettingsPane(state: state)
             }
         }
-        .tabViewStyle(.sidebarAdaptable)
-        .frame(width: 520, height: 420)
+        .frame(width: 520, height: 470)
     }
 }
 
@@ -57,7 +56,7 @@ private struct GeneralSettingsPane: View {
                 }
             }
 
-            Section("Canvas Behavior") {
+            Section("Canvas & Toolbar") {
                 Toggle(isOn: $state.autoClearOnHide) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Auto-Clear on Hide")
@@ -68,6 +67,18 @@ private struct GeneralSettingsPane: View {
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    }
+                }
+
+                Toggle(isOn: Binding(
+                    get: { state.isToolbarVisible },
+                    set: { state.setToolbarVisible($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Show Floating Toolbar")
+                        Text("Off by default on activation. Toggle anytime with T or the menu bar.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -125,7 +136,6 @@ private struct ToolsSettingsPane: View {
                 }
                 .pickerStyle(.segmented)
 
-                // Liquid Glass live ink preview
                 HStack {
                     Text("Preview")
                         .foregroundStyle(.secondary)
@@ -139,22 +149,38 @@ private struct ToolsSettingsPane: View {
                 }
             }
 
-            Section("Laser Pointer") {
-                Picker("Beam Color", selection: $state.laserColor) {
-                    ForEach(LaserColor.allCases) { color in
+            Section("Sharpie") {
+                Picker("Stroke Persistence", selection: $state.sharpiePersistent) {
+                    Text("Persistent").tag(true)
+                    Text("Auto-Fade Timeout").tag(false)
+                }
+                .pickerStyle(.segmented)
+
+                Text(
+                    state.sharpiePersistent
+                        ? "Sharpie strokes remain on screen and can be selectively removed with the Eraser."
+                        : "Sharpie strokes smoothly fade away after the timeout below."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+                Picker("Glow Color", selection: $state.sharpieColor) {
+                    ForEach(SharpieColor.allCases) { color in
                         Label(color.title, systemImage: "circle.fill")
                             .tint(color.swiftUIColor)
                             .tag(color)
                     }
                 }
 
-                HStack {
-                    Text("Trail Fade")
-                    Slider(value: $state.laserFadeDuration, in: 0.4...2.0, step: 0.05)
-                    Text("\(state.laserFadeDuration, specifier: "%.2f")s")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
+                if !state.sharpiePersistent {
+                    HStack {
+                        Text("Fade Timeout")
+                        Slider(value: $state.sharpieFadeDuration, in: 0.4...3.0, step: 0.1)
+                        Text("\(state.sharpieFadeDuration, specifier: "%.1f")s")
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
                 }
             }
 
@@ -166,7 +192,7 @@ private struct ToolsSettingsPane: View {
                             get: { Double(state.focusRadius) },
                             set: { state.focusRadius = CGFloat($0) }
                         ),
-                        in: 60...340,
+                        in: Double(SessionState.focusRadiusRange.lowerBound)...Double(SessionState.focusRadiusRange.upperBound),
                         step: 5
                     )
                     Text("\(Int(state.focusRadius)) pt")
@@ -183,6 +209,10 @@ private struct ToolsSettingsPane: View {
                         .foregroundStyle(.secondary)
                         .frame(width: 44, alignment: .trailing)
                 }
+
+                Text("Borderless soft spotlight. Scroll or press [ / ] while Focus is active to resize live.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -204,11 +234,12 @@ private struct ShortcutsSettingsPane: View {
         [
             ShortcutRow(action: "Toggle Overlay (Global)", keys: state.globalHotkey.displayString),
             ShortcutRow(action: "Pen Tool", keys: "1 or P"),
-            ShortcutRow(action: "Laser Pointer", keys: "2 or L"),
-            ShortcutRow(action: "Eraser Tool", keys: "3 or E"),
+            ShortcutRow(action: "Sharpie Tool", keys: "2 or S"),
+            ShortcutRow(action: "Eraser Tool (Pen & Sharpie)", keys: "3 or E"),
             ShortcutRow(action: "Focus Spotlight", keys: "4 or F"),
             ShortcutRow(action: "Resize Focus Circle", keys: "Scroll or [ / ]"),
             ShortcutRow(action: "Cycle Board Mode (Screen / White / Black)", keys: "5 or W"),
+            ShortcutRow(action: "Toggle Floating Toolbar", keys: "T"),
             ShortcutRow(action: "Clear Canvas", keys: "C"),
             ShortcutRow(action: "Undo / Redo", keys: "⌘Z / ⌘⇧Z"),
             ShortcutRow(action: "Toggle Pass-Through", keys: "Tab"),

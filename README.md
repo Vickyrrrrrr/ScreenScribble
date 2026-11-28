@@ -2,17 +2,17 @@
 
 A minimal, ultra-snappy, low-CPU native screen annotation app for **macOS 27**.
 
-Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz ProMotion responsiveness with 0% idle CPU, and **SwiftUI Liquid Glass** for the floating toolbar and Settings window. Zero third-party dependencies, zero Screen Recording or Accessibility permissions required.
+Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz ProMotion responsiveness with 0% idle CPU, and **SwiftUI Liquid Glass** for the opt-in floating toolbar and top-tabbed Settings window. Zero third-party dependencies, zero Screen Recording or Accessibility permissions required.
 
 ## Features
 
 - **Pen** (`1` / `P`) — Smooth freehand ink with O(1) incremental quadratic midpoint curves, 7 high-contrast colors, and 3 stroke widths (Fine / Medium / Bold).
-- **Laser Pointer** (`2` / `L`) — Glowing pointer and fading beam trail driven by an on-demand `CADisplayLink` that pauses automatically when faded.
-- **Eraser** (`3` / `E`) — Fast bounding-box-culled object eraser (click or drag across strokes to remove).
-- **Focus Spotlight** (`4` / `F`) — Continuous cursor-following circular highlight that dims everything outside, powered by a 5-layer GPU cutout with zero per-frame rasterization. Resize on the fly with the scroll wheel or `[` / `]`.
+- **Sharpie** (`2` / `S`) — Smooth glowing marker strokes using the same quadratic curve engine as Pen, layered with soft shadow glow and a hot bright core. Switchable between **Persistent** (stays on screen and selectively erasable) and **Auto-Fade Timeout** (pure GPU fade).
+- **Eraser** (`3` / `E`) — Fast bounding-box-culled object eraser that selectively removes Pen and Sharpie strokes on contact.
+- **Focus Spotlight** (`4` / `F`) — Continuous cursor-following, borderless soft circular highlight that dims everything outside, powered by a 5-layer GPU cutout with zero per-frame rasterization. Adjustable in Settings (`40–500 pt`) or live via scroll wheel / `[` `]`.
 - **Board Mode** (`5` / `W`) — Instantly switch between **Transparent** screen overlay, **Whiteboard (Light)**, and **Blackboard (Dark)** backdrops.
 - **Clear & Undo/Redo** (`C`, `⌘Z` / `⌘⇧Z`) — Instant one-click wipe with Undo support.
-- **Menu Bar First** — Lives unobtrusively in the macOS menu bar (`LSUIElement`) with quick access to all tools, Board Mode, Pass-Through (`Tab`), **Auto-Clear on Hide** toggle, and a native **macOS 27 Liquid Glass Settings** window (`⌘,`).
+- **Menu Bar First & Opt-In Toolbar** — Lives unobtrusively in the macOS menu bar (`LSUIElement`), dynamically updating its menu bar icon to match the active tool (and reverting to `scribble` when hidden). The floating Liquid Glass toolbar stays hidden on activation until toggled via the menu bar or `T`, with crisp hover feedback on every tool.
 - **Retained Drawings by Default** — Hiding the overlay (`Esc` or global hotkey `⌘⇧A`) preserves your strokes until cleared, with an optional **Auto-Clear on Hide** switch.
 
 ## Keyboard Shortcuts
@@ -21,11 +21,12 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 | :--- | :--- |
 | Toggle Overlay (Global, customizable in Settings) | `⌘⇧A` |
 | Pen Tool | `1` or `P` |
-| Laser Pointer | `2` or `L` |
-| Eraser Tool | `3` or `E` |
+| Sharpie Tool | `2` or `S` |
+| Eraser Tool (Pen & Sharpie) | `3` or `E` |
 | Focus Spotlight | `4` or `F` |
 | Resize Focus Circle | Scroll or `[` / `]` |
 | Cycle Board Mode (Screen / White / Black) | `5` or `W` |
+| Toggle Floating Toolbar | `T` |
 | Clear Canvas | `C` |
 | Undo / Redo | `⌘Z` / `⌘⇧Z` |
 | Toggle Pass-Through Mode | `Tab` |
@@ -78,9 +79,8 @@ Pre-release SemVer versions (such as `1.1.0-beta.1`) are automatically marked as
 
 ## Architecture Highlights
 
-- **Zero-Rasterization Focus Spotlight (`FocusSpotlightLayer`):** Surrounds a single pre-rendered `2R × 2R` anti-aliased cutout tile with 4 solid `CALayer` strips; cursor movement only updates 5 GPU layer frames.
-- **Tight-Framed Immutable Strokes (`StrokeModel` + `AnnotationCanvasView`):** Committed strokes live in tight-bounded `CAShapeLayer`s and are never re-rasterized when drawing new strokes.
-- **On-Demand Laser `CADisplayLink` (`LaserTrailLayer`):** Renders strictly within the trail's tight bounding rect and pauses immediately once faded.
+- **Zero-Rasterization Focus Spotlight (`FocusSpotlightLayer`):** Surrounds a single pre-rendered `2R × 2R` borderless feathered cutout tile with 4 solid `CALayer` strips; cursor movement only updates 5 GPU layer frames.
+- **Tight-Framed Immutable Pen & Sharpie Strokes (`StrokeModel` + `AnnotationCanvasView`):** Both Pen and Sharpie share the exact same O(1) incremental quadratic midpoint curve builder and live in tight-bounded `CAShapeLayer` hierarchies (with pure GPU fade when Sharpie is in Timeout mode).
 - **Zero-Permission Global Hotkey (`HotkeyManager`):** Uses Carbon `RegisterEventHotKey` so `⌘⇧A` works system-wide with 0% idle CPU and no Accessibility prompt.
 
 ## License

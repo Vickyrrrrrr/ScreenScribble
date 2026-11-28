@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Orchestrates per-display CanvasPanels, the floating Liquid Glass ToolbarPanel,
+/// Orchestrates per-display CanvasPanels, the opt-in floating Liquid Glass ToolbarPanel,
 /// global hotkey binding, keyboard shortcuts, and zero-CPU idle sleep on hide.
 @MainActor
 final class OverlayWindowManager {
@@ -39,6 +39,7 @@ final class OverlayWindowManager {
         state.onUndo = { [weak self] in self?.undoActiveCanvas() }
         state.onRedo = { [weak self] in self?.redoActiveCanvas() }
         state.onPassThroughChanged = { [weak self] in self?.syncPassThrough() }
+        state.onToolbarVisibilityChanged = { [weak self] in self?.syncToolbarVisibility() }
         state.onToolOrBoardChanged = { [weak self] in self?.syncAllCanvases() }
         state.onVisualConfigChanged = { [weak self] in self?.syncVisualConfig() }
         state.onHotkeyChanged = { [weak self] shortcut in
@@ -72,7 +73,6 @@ final class OverlayWindowManager {
 
     func showOverlay() {
         reconcileScreens()
-        ensureToolbarPanel()
 
         state.isOverlayVisible = true
         let mouseScreen = screenContainingCursor() ?? NSScreen.main ?? NSScreen.screens.first
@@ -94,12 +94,8 @@ final class OverlayWindowManager {
             }
         }
 
-        if let toolbarPanel {
-            if let mouseScreen {
-                toolbarPanel.positionAtBottomCenter(of: mouseScreen)
-            }
-            toolbarPanel.orderFrontRegardless()
-        }
+        // Toolbar stays hidden on activation unless explicitly toggled on.
+        syncToolbarVisibility()
     }
 
     func hideOverlay(suppressAutoClear: Bool = false) {
@@ -148,7 +144,6 @@ final class OverlayWindowManager {
             }
         }
 
-        // Safely retire panels for disconnected displays to avoid WindowServer leaks.
         for (id, entry) in canvasPanels where !activeIDs.contains(id) {
             entry.view.prepareForHide(autoClear: true)
             entry.panel.orderOut(nil)
@@ -165,6 +160,21 @@ final class OverlayWindowManager {
 
     // MARK: - Synchronization
 
+    private func syncToolbarVisibility() {
+        guard state.isOverlayVisible && state.isToolbarVisible else {
+            toolbarPanel?.orderOut(nil)
+            return
+        }
+
+        ensureToolbarPanel()
+        guard let toolbarPanel else { return }
+        if !toolbarPanel.isVisible,
+           let screen = screenContainingCursor() ?? NSScreen.main ?? NSScreen.screens.first {
+            toolbarPanel.positionAtBottomCenter(of: screen)
+        }
+        toolbarPanel.orderFrontRegardless()
+    }
+
     private func syncPassThrough() {
         guard state.isOverlayVisible else { return }
         let cursorLocation = NSEvent.mouseLocation
@@ -175,7 +185,9 @@ final class OverlayWindowManager {
                 entry.panel.makeKeyAndOrderFront(nil)
             }
         }
-        toolbarPanel?.orderFrontRegardless()
+        if state.isToolbarVisible {
+            toolbarPanel?.orderFrontRegardless()
+        }
     }
 
     private func syncAllCanvases() {
@@ -184,7 +196,7 @@ final class OverlayWindowManager {
             entry.view.syncBoardMode()
             entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
         }
-        if state.isOverlayVisible {
+        if state.isOverlayVisible && state.isToolbarVisible {
             toolbarPanel?.orderFrontRegardless()
         }
     }
@@ -244,7 +256,6 @@ final class OverlayWindowManager {
         lastActiveDisplayID = displayID
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
-        // Command shortcuts (Undo / Redo)
         if flags.contains(.command) {
             guard let chars = event.charactersIgnoringModifiers?.lowercased() else { return false }
             if chars == "z" {
@@ -258,13 +269,11 @@ final class OverlayWindowManager {
             return false
         }
 
-        // Escape dismisses overlay cleanly
         if event.keyCode == UInt16(kVK_Escape) {
             hideOverlay(suppressAutoClear: false)
             return true
         }
 
-        // Tab toggles Pass-Through mode
         if event.keyCode == UInt16(kVK_Tab) {
             state.togglePassThrough()
             return true
@@ -279,8 +288,8 @@ final class OverlayWindowManager {
         case "1", "p":
             state.selectTool(.pen)
             return true
-        case "2", "l":
-            state.selectTool(.laser)
+        case "2", "s":
+            state.selectTool(.sharpie)
             return true
         case "3", "e":
             state.selectTool(.eraser)
@@ -290,6 +299,9 @@ final class OverlayWindowManager {
             return true
         case "5", "w":
             state.cycleBoardMode()
+            return true
+        case "t":
+            state.toggleToolbar()
             return true
         case "c":
             clearAllCanvases()

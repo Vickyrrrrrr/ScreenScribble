@@ -8,12 +8,10 @@ final class StrokeModelTests: XCTestCase {
         builder.begin(at: CGPoint(x: 10, y: 10))
         XCTAssertEqual(builder.points.count, 1)
 
-        // Sub-threshold micro jitter should be ignored
         XCTAssertFalse(builder.append(CGPoint(x: 10.5, y: 10.5)))
         XCTAssertFalse(builder.append(CGPoint(x: 11.2, y: 10.8)))
         XCTAssertEqual(builder.points.count, 1)
 
-        // Beyond threshold should be accepted
         XCTAssertTrue(builder.append(CGPoint(x: 13.0, y: 10.0)))
         XCTAssertEqual(builder.points.count, 2)
     }
@@ -25,7 +23,7 @@ final class StrokeModelTests: XCTestCase {
 
         let bounds = StrokeGeometry.boundingBox(for: [pt], lineWidth: 6.0)
         XCTAssertTrue(bounds.contains(pt))
-        XCTAssertEqual(bounds.width, 10.0, accuracy: 0.01) // (ceil(3) + 2) * 2 = 10
+        XCTAssertEqual(bounds.width, 10.0, accuracy: 0.01)
         XCTAssertEqual(bounds.height, 10.0, accuracy: 0.01)
     }
 
@@ -43,5 +41,56 @@ final class StrokeModelTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(pathBox.minY, 0)
         XCTAssertLessThanOrEqual(pathBox.maxX, bounds.width)
         XCTAssertLessThanOrEqual(pathBox.maxY, bounds.height)
+    }
+
+    func testSharpieGlowBoundsIncludeExtraPadding() {
+        let points = [CGPoint(x: 100, y: 100), CGPoint(x: 200, y: 100)]
+        let penBounds = StrokeGeometry.boundingBox(for: points, lineWidth: 6.0, extraPadding: 0)
+        let sharpieBounds = StrokeGeometry.boundingBox(
+            for: points,
+            lineWidth: 6.0,
+            extraPadding: SharpieStrokeLayer.glowPadding
+        )
+        XCTAssertGreaterThan(sharpieBounds.width, penBounds.width)
+        XCTAssertGreaterThan(sharpieBounds.height, penBounds.height)
+        XCTAssertTrue(StrokeKind.pen.isErasable)
+        XCTAssertTrue(StrokeKind.sharpie.isErasable)
+    }
+
+    @MainActor
+    func testSessionStateMenuBarIconAndToolbarDefaults() {
+        let suiteName = "com.screenscribble.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let state = SessionState(defaults: defaults)
+
+        // Hidden overlay uses neutral scribble icon; toolbar starts hidden
+        XCTAssertFalse(state.isToolbarVisible)
+        XCTAssertEqual(state.menuBarSymbolName, "scribble")
+
+        // Active overlay reflects active tool icon
+        state.isOverlayVisible = true
+        state.activeTool = .pen
+        XCTAssertEqual(state.menuBarSymbolName, AnnotationTool.pen.symbolName)
+
+        state.activeTool = .sharpie
+        XCTAssertEqual(state.menuBarSymbolName, AnnotationTool.sharpie.symbolName)
+
+        state.activeTool = .eraser
+        XCTAssertEqual(state.menuBarSymbolName, AnnotationTool.eraser.symbolName)
+
+        state.activeTool = .focus
+        XCTAssertEqual(state.menuBarSymbolName, AnnotationTool.focus.symbolName)
+
+        // Hiding reverts to neutral scribble icon
+        state.isOverlayVisible = false
+        XCTAssertEqual(state.menuBarSymbolName, "scribble")
+
+        // Focus radius clamps cleanly to expanded 40...500 range
+        state.focusRadius = 10
+        XCTAssertEqual(state.focusRadius, 40)
+        state.focusRadius = 900
+        XCTAssertEqual(state.focusRadius, 500)
     }
 }

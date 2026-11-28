@@ -1,12 +1,12 @@
 import AppKit
 import QuartzCore
 
-/// Layer-backed AppKit canvas hosting the 5-layer Core Animation stack:
+/// Layer-backed AppKit canvas hosting the Core Animation stack:
 /// 1. BoardLayer (Transparent / Whiteboard / Blackboard)
-/// 2. CommittedStrokesLayer (Tight-framed immutable CAShapeLayers)
-/// 3. ActiveStrokeLayer (O(1) incremental CGMutablePath)
-/// 4. FocusSpotlightLayer (5-layer GPU-only cutout)
-/// 5. LaserTrailLayer (Auto-pausing CADisplayLink trail)
+/// 2. CommittedStrokesLayer (Tight-framed immutable Pen & persistent Sharpie layers)
+/// 3. FadingSharpiesLayer (GPU-animated auto-fading Sharpie layers when timeout mode is active)
+/// 4. ActiveStrokeLayer & ActiveSharpieLayer (O(1) incremental quadratic CGMutablePath)
+/// 5. FocusSpotlightLayer (5-layer GPU-only borderless cutout)
 @MainActor
 final class AnnotationCanvasView: NSView {
     private enum UndoAction {
@@ -17,21 +17,24 @@ final class AnnotationCanvasView: NSView {
 
     private let state: SessionState
 
-    // 5-Layer Core Animation stack
+    // Core Animation stack
     private let boardLayer = CALayer()
     private let committedStrokesLayer = CALayer()
-    private let activeStrokeLayer = CAShapeLayer()
+    private let fadingSharpiesLayer = CALayer()
+    private let activePenLayer = CAShapeLayer()
+    private let activeSharpieLayer = SharpieStrokeLayer()
     private let focusSpotlightLayer = FocusSpotlightLayer()
-    private let laserTrailLayer = LaserTrailLayer()
 
-    // Stroke storage + Undo/Redo stacks
+    // Persistent stroke storage + Undo/Redo stacks (Pen & persistent Sharpie)
     private var strokes: [CommittedStroke] = []
+    private var fadingSharpies: [CommittedStroke] = []
     private var undoStack: [UndoAction] = []
     private var redoStack: [UndoAction] = []
 
     // Active drag state
     private var strokeBuilder = IncrementalStrokeBuilder()
     private var isDrawingPen: Bool = false
+    private var isDrawingSharpie: Bool = false
     private var isErasing: Bool = false
     private var lastEraserPoint: CGPoint?
     private var pendingErasedBatch: [(stroke: CommittedStroke, index: Int)] = []
@@ -41,7 +44,7 @@ final class AnnotationCanvasView: NSView {
 
     var onHistoryStateChanged: (() -> Void)?
 
-    var hasStrokes: Bool { !strokes.isEmpty }
+    var hasStrokes: Bool { !strokes.isEmpty || !fadingSharpies.isEmpty }
     var canUndo: Bool { !undoStack.isEmpty }
     var canRedo: Bool { !redoStack.isEmpty }
 
@@ -66,23 +69,25 @@ final class AnnotationCanvasView: NSView {
         boardLayer.opacity = 0
         root.addSublayer(boardLayer)
 
-        // 2. Committed strokes container
+        // 2. Committed strokes container (Pen + persistent Sharpie)
         committedStrokesLayer.actions = ["sublayers": NSNull(), "frame": NSNull()]
         root.addSublayer(committedStrokesLayer)
 
-        // 3. Active stroke layer
-        activeStrokeLayer.actions = ["path": NSNull(), "strokeColor": NSNull(), "lineWidth": NSNull(), "frame": NSNull()]
-        activeStrokeLayer.fillColor = nil
-        activeStrokeLayer.lineCap = .round
-        activeStrokeLayer.lineJoin = .round
-        root.addSublayer(activeStrokeLayer)
+        // 3. Auto-fading Sharpie container (Timeout mode)
+        fadingSharpiesLayer.actions = ["sublayers": NSNull(), "frame": NSNull()]
+        root.addSublayer(fadingSharpiesLayer)
 
-        // 4. Focus spotlight layer (5-layer GPU cutout)
+        // 4. Active drawing layers (O(1) incremental quadratic smoothing)
+        activePenLayer.actions = ["path": NSNull(), "strokeColor": NSNull(), "lineWidth": NSNull(), "frame": NSNull()]
+        activePenLayer.fillColor = nil
+        activePenLayer.lineCap = .round
+        activePenLayer.lineJoin = .round
+        root.addSublayer(activePenLayer)
+
+        root.addSublayer(activeSharpieLayer)
+
+        // 5. Focus spotlight layer (5-layer GPU cutout)
         root.addSublayer(focusSpotlightLayer)
-
-        // 5. Laser pointer layer
-        laserTrailLayer.attach(to: self)
-        root.addSublayer(laserTrailLayer)
 
         layoutLayers()
     }
@@ -95,7 +100,8 @@ final class AnnotationCanvasView: NSView {
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         let scale = window?.backingScaleFactor ?? 2.0
-        activeStrokeLayer.contentsScale = scale
+        activePenLayer.contentsScale = scale
+        activeSharpieLayer.contentsScale = scale
         if state.activeTool == .focus && state.isOverlayVisible && !state.isPassThrough {
             focusSpotlightLayer.updateAppearance(
                 radius: state.focusRadius,
@@ -110,7 +116,9 @@ final class AnnotationCanvasView: NSView {
         CATransaction.setDisableActions(true)
         boardLayer.frame = bounds
         committedStrokesLayer.frame = bounds
-        activeStrokeLayer.frame = bounds
+        fadingSharpiesLayer.frame = bounds
+        activePenLayer.frame = bounds
+        activeSharpieLayer.frame = bounds
         focusSpotlightLayer.frame = bounds
         CATransaction.commit()
     }
@@ -131,7 +139,6 @@ final class AnnotationCanvasView: NSView {
     }
 
     func syncVisualConfig() {
-        laserTrailLayer.configure(color: state.laserColor.cgColor, fadeDuration: state.laserFadeDuration)
         let scale = window?.backingScaleFactor ?? 2.0
         focusSpotlightLayer.updateAppearance(
             radius: state.focusRadius,
@@ -159,23 +166,23 @@ final class AnnotationCanvasView: NSView {
             focusSpotlightLayer.setActive(false, center: .zero, radius: state.focusRadius, dimOpacity: state.focusDimOpacity, scale: 2.0)
         }
 
-        if state.activeTool != .laser {
-            laserTrailLayer.stopAndClear()
-        }
-
         window?.invalidateCursorRects(for: self)
     }
 
     func prepareForHide(autoClear: Bool) {
-        // Cancel any in-flight gestures cleanly
         isDrawingPen = false
+        isDrawingSharpie = false
         isErasing = false
         lastEraserPoint = nil
         pendingErasedBatch.removeAll()
-        activeStrokeLayer.path = nil
 
-        // Stop active GPU/display-link/tracking work so CPU returns to 0.0%
-        laserTrailLayer.stopAndClear()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        activePenLayer.path = nil
+        activeSharpieLayer.setPath(nil)
+        removeAllFadingSharpies()
+        CATransaction.commit()
+
         updateFocusTrackingArea(enabled: false)
         focusSpotlightLayer.setActive(false, center: .zero, radius: state.focusRadius, dimOpacity: state.focusDimOpacity, scale: 2.0)
 
@@ -187,11 +194,11 @@ final class AnnotationCanvasView: NSView {
     // MARK: - Clear / Undo / Redo
 
     func clearAll(recordUndo: Bool = true) {
-        guard !strokes.isEmpty else { return }
-        if recordUndo {
+        guard !strokes.isEmpty || !fadingSharpies.isEmpty else { return }
+        if recordUndo && !strokes.isEmpty {
             undoStack.append(.clearAll(strokes))
             redoStack.removeAll()
-        } else {
+        } else if !recordUndo {
             undoStack.removeAll()
             redoStack.removeAll()
         }
@@ -202,7 +209,9 @@ final class AnnotationCanvasView: NSView {
             stroke.layer.removeFromSuperlayer()
         }
         strokes.removeAll(keepingCapacity: true)
-        activeStrokeLayer.path = nil
+        removeAllFadingSharpies()
+        activePenLayer.path = nil
+        activeSharpieLayer.setPath(nil)
         CATransaction.commit()
 
         onHistoryStateChanged?()
@@ -219,7 +228,6 @@ final class AnnotationCanvasView: NSView {
                 strokes.remove(at: idx)
             }
         case .eraseStrokes(let items):
-            // Restore in ascending index order
             for item in items.sorted(by: { $0.index < $1.index }) {
                 let insertIdx = min(item.index, strokes.count)
                 strokes.insert(item.stroke, at: insertIdx)
@@ -270,12 +278,10 @@ final class AnnotationCanvasView: NSView {
     override func resetCursorRects() {
         guard !state.isPassThrough else { return }
         switch state.activeTool {
-        case .pen:
+        case .pen, .sharpie:
             addCursorRect(bounds, cursor: .crosshair)
         case .eraser:
             addCursorRect(bounds, cursor: .disappearingItem)
-        case .laser:
-            addCursorRect(bounds, cursor: .crosshair)
         case .focus:
             addCursorRect(bounds, cursor: .arrow)
         }
@@ -283,21 +289,32 @@ final class AnnotationCanvasView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
+        let scale = window?.backingScaleFactor ?? 2.0
+
         switch state.activeTool {
         case .pen:
             isDrawingPen = true
             strokeBuilder.begin(at: pt)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            activeStrokeLayer.contentsScale = window?.backingScaleFactor ?? 2.0
-            activeStrokeLayer.strokeColor = state.penColor.cgColor
-            activeStrokeLayer.lineWidth = state.penWidth.points
-            activeStrokeLayer.path = strokeBuilder.path
+            activePenLayer.contentsScale = scale
+            activePenLayer.strokeColor = state.penColor.cgColor
+            activePenLayer.lineWidth = state.penWidth.points
+            activePenLayer.path = strokeBuilder.path
             CATransaction.commit()
 
-        case .laser:
-            laserTrailLayer.configure(color: state.laserColor.cgColor, fadeDuration: state.laserFadeDuration)
-            laserTrailLayer.beginTrail(at: pt)
+        case .sharpie:
+            isDrawingSharpie = true
+            strokeBuilder.begin(at: pt)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            activeSharpieLayer.configure(
+                color: state.sharpieColor.cgColor,
+                lineWidth: SharpieStrokeLayer.baseLineWidth,
+                contentsScale: scale
+            )
+            activeSharpieLayer.setPath(strokeBuilder.path)
+            CATransaction.commit()
 
         case .eraser:
             isErasing = true
@@ -318,12 +335,18 @@ final class AnnotationCanvasView: NSView {
             if strokeBuilder.append(pt) {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                activeStrokeLayer.path = strokeBuilder.path
+                activePenLayer.path = strokeBuilder.path
                 CATransaction.commit()
             }
 
-        case .laser:
-            laserTrailLayer.extendTrail(to: pt)
+        case .sharpie:
+            guard isDrawingSharpie else { return }
+            if strokeBuilder.append(pt) {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                activeSharpieLayer.setPath(strokeBuilder.path)
+                CATransaction.commit()
+            }
 
         case .eraser:
             guard isErasing else { return }
@@ -337,6 +360,8 @@ final class AnnotationCanvasView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        let scale = window?.backingScaleFactor ?? 2.0
+
         switch state.activeTool {
         case .pen:
             guard isDrawingPen else { return }
@@ -344,25 +369,60 @@ final class AnnotationCanvasView: NSView {
             strokeBuilder.finish()
 
             let committed = CommittedStroke(
+                kind: .pen,
                 points: strokeBuilder.points,
                 lineWidth: state.penWidth.points,
                 color: state.penColor.cgColor,
-                contentsScale: window?.backingScaleFactor ?? 2.0
+                contentsScale: scale
             )
 
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             strokes.append(committed)
             committedStrokesLayer.addSublayer(committed.layer)
-            activeStrokeLayer.path = nil
+            activePenLayer.path = nil
             CATransaction.commit()
 
             undoStack.append(.addStroke(committed))
             redoStack.removeAll()
             onHistoryStateChanged?()
 
-        case .laser:
-            laserTrailLayer.endTrail()
+        case .sharpie:
+            guard isDrawingSharpie else { return }
+            isDrawingSharpie = false
+            strokeBuilder.finish()
+
+            let committed = CommittedStroke(
+                kind: .sharpie,
+                points: strokeBuilder.points,
+                lineWidth: SharpieStrokeLayer.baseLineWidth,
+                color: state.sharpieColor.cgColor,
+                contentsScale: scale
+            )
+
+            if state.sharpiePersistent {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                strokes.append(committed)
+                committedStrokesLayer.addSublayer(committed.layer)
+                activeSharpieLayer.setPath(nil)
+                CATransaction.commit()
+
+                undoStack.append(.addStroke(committed))
+                redoStack.removeAll()
+                onHistoryStateChanged?()
+            } else {
+                // Pure GPU Core Animation fade (0% CPU, no timer/displayLink loop)
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                fadingSharpies.append(committed)
+                fadingSharpiesLayer.addSublayer(committed.layer)
+                activeSharpieLayer.setPath(nil)
+                CATransaction.commit()
+
+                animateAndExpireFadingSharpie(committed, duration: state.sharpieFadeDuration)
+                onHistoryStateChanged?()
+            }
 
         case .eraser:
             isErasing = false
@@ -393,7 +453,6 @@ final class AnnotationCanvasView: NSView {
 
     override func mouseExited(with event: NSEvent) {
         guard state.activeTool == .focus else { return }
-        // Hide spotlight on this monitor when the cursor moves onto another monitor.
         focusSpotlightLayer.setActive(false, center: .zero, radius: state.focusRadius, dimOpacity: state.focusDimOpacity, scale: 2.0)
     }
 
@@ -411,6 +470,38 @@ final class AnnotationCanvasView: NSView {
     }
 
     // MARK: - Helpers
+
+    private func animateAndExpireFadingSharpie(_ stroke: CommittedStroke, duration: Double) {
+        let strokeID = stroke.id
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let idx = self.fadingSharpies.firstIndex(where: { $0.id == strokeID }) {
+                    let removed = self.fadingSharpies.remove(at: idx)
+                    removed.layer.removeFromSuperlayer()
+                    self.onHistoryStateChanged?()
+                }
+            }
+        }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1.0
+        fade.toValue = 0.0
+        fade.duration = max(0.35, duration)
+        fade.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        fade.fillMode = .forwards
+        fade.isRemovedOnCompletion = false
+        stroke.layer.add(fade, forKey: "sharpieFadeOut")
+        CATransaction.commit()
+    }
+
+    private func removeAllFadingSharpies() {
+        for stroke in fadingSharpies {
+            stroke.layer.removeAllAnimations()
+            stroke.layer.removeFromSuperlayer()
+        }
+        fadingSharpies.removeAll(keepingCapacity: true)
+    }
 
     private func updateFocus(at localPoint: CGPoint) {
         let scale = window?.backingScaleFactor ?? 2.0
@@ -432,12 +523,14 @@ final class AnnotationCanvasView: NSView {
         }
     }
 
+    /// Eraser selectively removes only Pen and Sharpie strokes (never Board or Focus overlays).
     private func eraseStrokes(from start: CGPoint, to end: CGPoint) {
         let eraserRadius: CGFloat = 14.0
         var hitIndices: [Int] = []
 
         for idx in strokes.indices {
             let stroke = strokes[idx]
+            guard stroke.kind.isErasable else { continue }
             if StrokeGeometry.hitsPolylineAlongSegment(
                 points: stroke.points,
                 boundingBox: stroke.boundingBox,
@@ -450,15 +543,35 @@ final class AnnotationCanvasView: NSView {
             }
         }
 
-        guard !hitIndices.isEmpty else { return }
+        var fadingHitIndices: [Int] = []
+        for idx in fadingSharpies.indices {
+            let stroke = fadingSharpies[idx]
+            guard stroke.kind.isErasable else { continue }
+            if StrokeGeometry.hitsPolylineAlongSegment(
+                points: stroke.points,
+                boundingBox: stroke.boundingBox,
+                strokeWidth: stroke.lineWidth,
+                from: start,
+                to: end,
+                eraserRadius: eraserRadius
+            ) {
+                fadingHitIndices.append(idx)
+            }
+        }
+
+        guard !hitIndices.isEmpty || !fadingHitIndices.isEmpty else { return }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // Remove in reverse order so indices remain valid.
         for idx in hitIndices.reversed() {
             let removed = strokes.remove(at: idx)
             removed.layer.removeFromSuperlayer()
             pendingErasedBatch.append((stroke: removed, index: idx))
+        }
+        for idx in fadingHitIndices.reversed() {
+            let removed = fadingSharpies.remove(at: idx)
+            removed.layer.removeAllAnimations()
+            removed.layer.removeFromSuperlayer()
         }
         CATransaction.commit()
         onHistoryStateChanged?()

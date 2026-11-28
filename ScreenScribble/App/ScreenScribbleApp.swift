@@ -19,7 +19,7 @@ struct ScreenScribbleApp: App {
     @Environment(\.openSettings) private var openSettings
 
     var body: some Scene {
-        MenuBarExtra("ScreenScribble", systemImage: controller.state.isOverlayVisible ? "scribble.variable" : "scribble") {
+        MenuBarExtra("ScreenScribble", systemImage: controller.state.menuBarSymbolName) {
             menuBarContent
         }
         .menuBarExtraStyle(.menu)
@@ -73,6 +73,11 @@ struct ScreenScribbleApp: App {
             }
         }
 
+        Toggle("Show Floating Toolbar  (T)", isOn: Binding(
+            get: { state.isToolbarVisible },
+            set: { state.setToolbarVisible($0) }
+        ))
+
         Toggle("Pass-Through Mode", isOn: Binding(
             get: { state.isPassThrough },
             set: { newValue in
@@ -89,6 +94,11 @@ struct ScreenScribbleApp: App {
         .disabled(!state.hasStrokes)
 
         Divider()
+
+        Toggle("Sharpie: Persistent Strokes", isOn: Binding(
+            get: { state.sharpiePersistent },
+            set: { state.sharpiePersistent = $0 }
+        ))
 
         Toggle("Auto-Clear on Hide", isOn: Binding(
             get: { state.autoClearOnHide },

@@ -16,7 +16,6 @@
 		A10000072C00000100000001 /* AnnotationCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000072C00000100000001 /* AnnotationCanvasView.swift */; };
 		A10000082C00000100000001 /* StrokeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000082C00000100000001 /* StrokeModel.swift */; };
 		A10000092C00000100000001 /* FocusSpotlightLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000092C00000100000001 /* FocusSpotlightLayer.swift */; };
-		A100000A2C00000100000001 /* LaserTrailLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000A2C00000100000001 /* LaserTrailLayer.swift */; };
 		A100000B2C00000100000001 /* FloatingToolbarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000B2C00000100000001 /* FloatingToolbarView.swift */; };
 		A100000C2C00000100000001 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000C2C00000100000001 /* SettingsView.swift */; };
 		A100000D2C00000100000001 /* HotkeyRecorderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000D2C00000100000001 /* HotkeyRecorderView.swift */; };
@@ -46,7 +45,6 @@
 		B10000072C00000100000001 /* AnnotationCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationCanvasView.swift; sourceTree = "<group>"; };
 		B10000082C00000100000001 /* StrokeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrokeModel.swift; sourceTree = "<group>"; };
 		B10000092C00000100000001 /* FocusSpotlightLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSpotlightLayer.swift; sourceTree = "<group>"; };
-		B100000A2C00000100000001 /* LaserTrailLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaserTrailLayer.swift; sourceTree = "<group>"; };
 		B100000B2C00000100000001 /* FloatingToolbarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingToolbarView.swift; sourceTree = "<group>"; };
 		B100000C2C00000100000001 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		B100000D2C00000100000001 /* HotkeyRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyRecorderView.swift; sourceTree = "<group>"; };
@@ -126,7 +124,6 @@
 				B10000072C00000100000001 /* AnnotationCanvasView.swift */,
 				B10000082C00000100000001 /* StrokeModel.swift */,
 				B10000092C00000100000001 /* FocusSpotlightLayer.swift */,
-				B100000A2C00000100000001 /* LaserTrailLayer.swift */,
 			);
 			path = Canvas;
 			sourceTree = "<group>";
@@ -285,7 +282,6 @@
 				A10000072C00000100000001 /* AnnotationCanvasView.swift in Sources */,
 				A10000082C00000100000001 /* StrokeModel.swift in Sources */,
 				A10000092C00000100000001 /* FocusSpotlightLayer.swift in Sources */,
-				A100000A2C00000100000001 /* LaserTrailLayer.swift in Sources */,
 				A100000B2C00000100000001 /* FloatingToolbarView.swift in Sources */,
 				A100000C2C00000100000001 /* SettingsView.swift in Sources */,
 				A100000D2C00000100000001 /* HotkeyRecorderView.swift in Sources */,

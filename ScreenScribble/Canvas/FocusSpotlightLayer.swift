@@ -48,8 +48,8 @@ struct FocusCutoutLayout: Equatable, Sendable {
     }
 }
 
-/// Zero-rasterization-per-frame Focus spotlight controller.
-/// Only renders a single tiny `2R × 2R` circular mask image when radius or dim opacity changes;
+/// Zero-rasterization-per-frame Focus spotlight controller with a borderless, softly feathered circular cutout.
+/// Only renders a single tiny `2R × 2R` radial mask image when radius or dim opacity changes;
 /// pointer motion solely updates 5 GPU layer frames with implicit Core Animation actions disabled.
 @MainActor
 final class FocusSpotlightLayer: CALayer {
@@ -156,6 +156,7 @@ final class FocusSpotlightLayer: CALayer {
 
         let diameterPt = snappedRadius * 2
         let pixelSide = max(2, Int(diameterPt * effectiveScale))
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
 
         guard let ctx = CGContext(
             data: nil,
@@ -163,7 +164,7 @@ final class FocusSpotlightLayer: CALayer {
             height: pixelSide,
             bitsPerComponent: 8,
             bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
+            space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else {
             return
@@ -173,27 +174,35 @@ final class FocusSpotlightLayer: CALayer {
         ctx.setAllowsAntialiasing(true)
         ctx.setShouldAntialias(true)
 
-        // 1. Fill full square with exact matching dim color.
-        ctx.setFillColor(dimCGColor)
-        ctx.fill(CGRect(x: 0, y: 0, width: diameterPt, height: diameterPt))
+        // Draw a borderless, softly feathered radial cutout matching the surrounding dim strips seamlessly.
+        let center = CGPoint(x: snappedRadius, y: snappedRadius)
+        let featherWidth = min(14.0, max(4.0, snappedRadius * 0.12))
+        let innerStop = max(0.0, (snappedRadius - featherWidth) / snappedRadius)
+        let clearColor = CGColor(red: 0.02, green: 0.03, blue: 0.05, alpha: 0.0)
+        let midColor = CGColor(red: 0.02, green: 0.03, blue: 0.05, alpha: dimOpacity * 0.5)
+        let midStop = (innerStop + 1.0) * 0.5
 
-        // 2. Punch a crisp anti-aliased circular hole in the center.
-        let holeInset: CGFloat = 2.5
-        let holeRect = CGRect(
-            x: holeInset,
-            y: holeInset,
-            width: max(2, diameterPt - holeInset * 2),
-            height: max(2, diameterPt - holeInset * 2)
-        )
-        ctx.saveGState()
-        ctx.setBlendMode(.clear)
-        ctx.fillEllipse(in: holeRect)
-        ctx.restoreGState()
-
-        // 3. Draw a subtle luminous ring rim so the highlight circle pops cleanly on any background.
-        ctx.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.55))
-        ctx.setLineWidth(1.5)
-        ctx.strokeEllipse(in: holeRect.insetBy(dx: 0.75, dy: 0.75))
+        if let gradient = CGGradient(
+            colorsSpace: colorSpace,
+            colors: [clearColor, clearColor, midColor, dimCGColor] as CFArray,
+            locations: [0.0, innerStop, midStop, 1.0]
+        ) {
+            ctx.drawRadialGradient(
+                gradient,
+                startCenter: center,
+                startRadius: 0,
+                endCenter: center,
+                endRadius: snappedRadius,
+                options: [.drawsAfterEndLocation]
+            )
+        } else {
+            ctx.setFillColor(dimCGColor)
+            ctx.fill(CGRect(x: 0, y: 0, width: diameterPt, height: diameterPt))
+            ctx.saveGState()
+            ctx.setBlendMode(.clear)
+            ctx.fillEllipse(in: CGRect(x: 2, y: 2, width: max(2, diameterPt - 4), height: max(2, diameterPt - 4)))
+            ctx.restoreGState()
+        }
 
         cutoutTileLayer.contentsScale = effectiveScale
         cutoutTileLayer.contents = ctx.makeImage()

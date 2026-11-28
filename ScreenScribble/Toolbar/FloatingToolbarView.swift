@@ -1,25 +1,39 @@
 import SwiftUI
 
 /// Compact, draggable macOS 27 Liquid Glass floating toolbar for the 6 core controls:
-/// Pen, Laser Pointer, Eraser, Focus, Board Mode (Transparent / Whiteboard / Blackboard), and Clear.
+/// Pen, Sharpie, Eraser, Focus, Board Mode (Transparent / Whiteboard / Blackboard), and Clear.
 struct FloatingToolbarView: View {
+    private enum ActiveDrawer: Equatable {
+        case none
+        case pen
+        case sharpie
+        case board
+    }
+
     @Bindable var state: SessionState
     var onSizeChange: ((CGSize) -> Void)? = nil
     @Namespace private var glassNamespace
-    @State private var showPenOptions: Bool = false
-    @State private var showBoardOptions: Bool = false
+    @State private var activeDrawer: ActiveDrawer = .none
+    @State private var hoveredID: String? = nil
 
     var body: some View {
         GlassEffectContainer(spacing: 10) {
             VStack(spacing: 8) {
-                if showPenOptions && state.activeTool == .pen {
+                switch activeDrawer {
+                case .pen where state.activeTool == .pen:
                     penOptionsDrawer
                         .glassEffectID("pen-drawer", in: glassNamespace)
                         .transition(.scale(scale: 0.92).combined(with: .opacity))
-                } else if showBoardOptions {
+                case .sharpie where state.activeTool == .sharpie:
+                    sharpieOptionsDrawer
+                        .glassEffectID("sharpie-drawer", in: glassNamespace)
+                        .transition(.scale(scale: 0.92).combined(with: .opacity))
+                case .board:
                     boardOptionsDrawer
                         .glassEffectID("board-drawer", in: glassNamespace)
                         .transition(.scale(scale: 0.92).combined(with: .opacity))
+                default:
+                    EmptyView()
                 }
 
                 mainCapsule
@@ -27,8 +41,8 @@ struct FloatingToolbarView: View {
             }
             .padding(10)
         }
-        .animation(.snappy(duration: 0.22), value: showPenOptions)
-        .animation(.snappy(duration: 0.22), value: showBoardOptions)
+        .animation(.snappy(duration: 0.20), value: activeDrawer)
+        .animation(.snappy(duration: 0.16), value: hoveredID)
         .animation(.snappy(duration: 0.18), value: state.activeTool)
         .animation(.snappy(duration: 0.18), value: state.boardMode)
         .animation(.snappy(duration: 0.18), value: state.isPassThrough)
@@ -44,7 +58,7 @@ struct FloatingToolbarView: View {
 
     private var mainCapsule: some View {
         HStack(spacing: 4) {
-            // 1–4: Pen, Laser, Eraser, Focus
+            // 1–4: Pen, Sharpie, Eraser, Focus
             ForEach(AnnotationTool.allCases) { tool in
                 toolButton(for: tool)
             }
@@ -58,6 +72,7 @@ struct FloatingToolbarView: View {
 
             // 6: Clear Canvas
             actionButton(
+                id: "action-clear",
                 symbol: "trash",
                 help: "Clear Canvas (C)",
                 isDisabled: !state.hasStrokes
@@ -69,30 +84,18 @@ struct FloatingToolbarView: View {
                 .frame(height: 20)
                 .padding(.horizontal, 4)
 
-            // Pass-Through toggle (keep drawings visible while clicking underlying apps)
-            Button {
-                state.togglePassThrough()
-            } label: {
-                Image(systemName: state.isPassThrough ? "cursorarrow.click.badge.clock" : "cursorarrow")
-                    .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 32, height: 32)
-                    .foregroundStyle(state.isPassThrough ? .orange : .primary)
-                    .background {
-                        if state.isPassThrough {
-                            Circle().fill(.orange.opacity(0.18))
-                        }
-                    }
-            }
-            .buttonStyle(.plain)
-            .help(state.isPassThrough ? "Pass-Through Active (Tab to Draw)" : "Pass-Through Mode (Tab)")
+            // Pass-Through toggle
+            passThroughButton
 
-            // Hide Overlay
+            // Hide Toolbar (keep overlay active)
             actionButton(
+                id: "action-hide-toolbar",
                 symbol: "xmark",
-                help: state.autoClearOnHide ? "Hide & Clear (Esc)" : "Hide Overlay & Retain Drawings (Esc)",
+                help: "Hide Floating Toolbar (T)",
                 isDisabled: false
             ) {
-                state.hideOverlay()
+                activeDrawer = .none
+                state.setToolbarVisible(false)
             }
         }
         .padding(.horizontal, 10)
@@ -100,22 +103,32 @@ struct FloatingToolbarView: View {
         .glassEffect(.regular.interactive(), in: Capsule())
     }
 
-    // MARK: - Tool Buttons
+    // MARK: - Tool Buttons with Hover Highlight
 
     private func toolButton(for tool: AnnotationTool) -> some View {
+        let hoverKey = "tool-\(tool.id)"
         let isSelected = !state.isPassThrough && state.activeTool == tool
+        let isHovered = hoveredID == hoverKey
+        let accent = toolAccent(for: tool)
+
         return Button {
-            if tool == .pen {
+            switch tool {
+            case .pen:
                 if state.activeTool == .pen && !state.isPassThrough {
-                    showPenOptions.toggle()
-                    showBoardOptions = false
+                    activeDrawer = (activeDrawer == .pen) ? .none : .pen
                 } else {
                     state.selectTool(.pen)
-                    showBoardOptions = false
+                    activeDrawer = .none
                 }
-            } else {
-                showPenOptions = false
-                showBoardOptions = false
+            case .sharpie:
+                if state.activeTool == .sharpie && !state.isPassThrough {
+                    activeDrawer = (activeDrawer == .sharpie) ? .none : .sharpie
+                } else {
+                    state.selectTool(.sharpie)
+                    activeDrawer = .none
+                }
+            case .eraser, .focus:
+                activeDrawer = .none
                 state.selectTool(tool)
             }
         } label: {
@@ -123,32 +136,46 @@ struct FloatingToolbarView: View {
                 Image(systemName: tool.symbolName)
                     .font(.system(size: 14, weight: .semibold))
                     .frame(width: 34, height: 32)
-                    .foregroundStyle(toolTint(for: tool, isSelected: isSelected))
+                    .foregroundStyle(isSelected ? accent : .primary)
                     .background {
                         if isSelected {
-                            Capsule().fill(toolAccent(for: tool).opacity(0.20))
+                            Capsule().fill(accent.opacity(isHovered ? 0.30 : 0.20))
+                        } else if isHovered {
+                            Capsule().fill(Color.primary.opacity(0.12))
                         }
                     }
 
-                // Subtle color indicator dot on Pen
                 if tool == .pen {
                     Circle()
                         .fill(state.penColor.swiftUIColor)
                         .stroke(.primary.opacity(0.35), lineWidth: 0.75)
                         .frame(width: 8, height: 8)
                         .offset(x: -4, y: -4)
+                } else if tool == .sharpie {
+                    Circle()
+                        .fill(state.sharpieColor.swiftUIColor)
+                        .stroke(.primary.opacity(0.35), lineWidth: 0.75)
+                        .frame(width: 8, height: 8)
+                        .offset(x: -4, y: -4)
                 }
             }
+            .contentShape(Capsule())
+            .scaleEffect(isHovered ? 1.07 : 1.0)
         }
         .buttonStyle(.plain)
-        .help("\(tool.title) (\(tool.shortcutBadge))\(tool == .pen ? " — Click again for color & size" : "")")
+        .onHover { hovering in
+            updateHover(hoverKey, isHovering: hovering)
+        }
+        .help(toolHelpText(for: tool))
     }
 
     private var boardModeButton: some View {
+        let hoverKey = "tool-board"
         let isBoardActive = state.boardMode != .transparent
+        let isHovered = hoveredID == hoverKey
+
         return Button {
-            showPenOptions = false
-            showBoardOptions.toggle()
+            activeDrawer = (activeDrawer == .board) ? .none : .board
         } label: {
             Image(systemName: state.boardMode.symbolName)
                 .font(.system(size: 14, weight: .semibold))
@@ -156,28 +183,75 @@ struct FloatingToolbarView: View {
                 .foregroundStyle(isBoardActive ? .primary : .secondary)
                 .background {
                     if isBoardActive {
-                        Capsule().fill(Color.accentColor.opacity(0.20))
+                        Capsule().fill(Color.accentColor.opacity(isHovered ? 0.30 : 0.20))
+                    } else if isHovered {
+                        Capsule().fill(Color.primary.opacity(0.12))
                     }
                 }
+                .contentShape(Capsule())
+                .scaleEffect(isHovered ? 1.07 : 1.0)
         }
         .buttonStyle(.plain)
+        .onHover { hovering in
+            updateHover(hoverKey, isHovering: hovering)
+        }
         .help("Board Mode: \(state.boardMode.title) (5 / W)")
     }
 
+    private var passThroughButton: some View {
+        let hoverKey = "action-passthrough"
+        let isHovered = hoveredID == hoverKey
+
+        return Button {
+            state.togglePassThrough()
+        } label: {
+            Image(systemName: state.isPassThrough ? "cursorarrow.click.badge.clock" : "cursorarrow")
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 32, height: 32)
+                .foregroundStyle(state.isPassThrough ? .orange : .primary)
+                .background {
+                    if state.isPassThrough {
+                        Circle().fill(.orange.opacity(isHovered ? 0.28 : 0.18))
+                    } else if isHovered {
+                        Circle().fill(Color.primary.opacity(0.12))
+                    }
+                }
+                .contentShape(Circle())
+                .scaleEffect(isHovered ? 1.07 : 1.0)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            updateHover(hoverKey, isHovering: hovering)
+        }
+        .help(state.isPassThrough ? "Pass-Through Active (Tab to Draw)" : "Pass-Through Mode (Tab)")
+    }
+
     private func actionButton(
+        id: String,
         symbol: String,
         help: String,
         isDisabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
+        let isHovered = !isDisabled && hoveredID == id
+        return Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13.5, weight: .semibold))
                 .frame(width: 32, height: 32)
                 .foregroundStyle(isDisabled ? .tertiary : .primary)
+                .background {
+                    if isHovered {
+                        Circle().fill(Color.primary.opacity(0.12))
+                    }
+                }
+                .contentShape(Circle())
+                .scaleEffect(isHovered ? 1.07 : 1.0)
         }
         .buttonStyle(.plain)
         .disabled(isDisabled)
+        .onHover { hovering in
+            updateHover(id, isHovering: hovering)
+        }
         .help(help)
     }
 
@@ -187,6 +261,8 @@ struct FloatingToolbarView: View {
         HStack(spacing: 10) {
             HStack(spacing: 6) {
                 ForEach(PenColor.allCases) { color in
+                    let hoverKey = "pen-color-\(color.id)"
+                    let isHovered = hoveredID == hoverKey
                     Button {
                         state.penColor = color
                     } label: {
@@ -200,9 +276,17 @@ struct FloatingToolbarView: View {
                                         lineWidth: state.penColor == color ? 2.2 : 0.75
                                     )
                             }
-                            .scaleEffect(state.penColor == color ? 1.12 : 1.0)
+                            .frame(width: 24, height: 24)
+                            .background {
+                                if isHovered {
+                                    Circle().fill(Color.primary.opacity(0.10))
+                                }
+                            }
+                            .contentShape(Circle())
+                            .scaleEffect(state.penColor == color || isHovered ? 1.12 : 1.0)
                     }
                     .buttonStyle(.plain)
+                    .onHover { updateHover(hoverKey, isHovering: $0) }
                     .help(color.title)
                 }
             }
@@ -211,6 +295,8 @@ struct FloatingToolbarView: View {
 
             HStack(spacing: 4) {
                 ForEach(PenWidth.allCases) { width in
+                    let hoverKey = "pen-width-\(width.id)"
+                    let isHovered = hoveredID == hoverKey
                     Button {
                         state.penWidth = width
                     } label: {
@@ -220,26 +306,101 @@ struct FloatingToolbarView: View {
                             .frame(width: 24, height: 24)
                             .background {
                                 if state.penWidth == width {
-                                    Circle().fill(Color.primary.opacity(0.14))
+                                    Circle().fill(Color.primary.opacity(0.16))
+                                } else if isHovered {
+                                    Circle().fill(Color.primary.opacity(0.10))
                                 }
                             }
+                            .contentShape(Circle())
+                            .scaleEffect(isHovered ? 1.08 : 1.0)
                     }
                     .buttonStyle(.plain)
+                    .onHover { updateHover(hoverKey, isHovering: $0) }
                     .help("\(width.title) Pen")
                 }
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.vertical, 6)
+        .glassEffect(.regular.interactive(), in: Capsule())
+    }
+
+    private var sharpieOptionsDrawer: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                ForEach(SharpieColor.allCases) { color in
+                    let hoverKey = "sharpie-color-\(color.id)"
+                    let isHovered = hoveredID == hoverKey
+                    Button {
+                        state.sharpieColor = color
+                    } label: {
+                        Circle()
+                            .fill(color.swiftUIColor)
+                            .frame(width: 18, height: 18)
+                            .overlay {
+                                Circle()
+                                    .strokeBorder(
+                                        state.sharpieColor == color ? Color.primary : Color.primary.opacity(0.22),
+                                        lineWidth: state.sharpieColor == color ? 2.2 : 0.75
+                                    )
+                            }
+                            .frame(width: 24, height: 24)
+                            .background {
+                                if isHovered {
+                                    Circle().fill(Color.primary.opacity(0.10))
+                                }
+                            }
+                            .contentShape(Circle())
+                            .scaleEffect(state.sharpieColor == color || isHovered ? 1.12 : 1.0)
+                    }
+                    .buttonStyle(.plain)
+                    .onHover { updateHover(hoverKey, isHovering: $0) }
+                    .help(color.title)
+                }
+            }
+
+            Divider().frame(height: 18)
+
+            let modeKey = "sharpie-persist-toggle"
+            let isModeHovered = hoveredID == modeKey
+            Button {
+                state.sharpiePersistent.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: state.sharpiePersistent ? "pin.fill" : "timer")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(state.sharpiePersistent ? "Persistent" : "Auto-Fade")
+                        .font(.system(size: 12, weight: .medium))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background {
+                    Capsule().fill(
+                        state.sharpiePersistent
+                            ? state.sharpieColor.swiftUIColor.opacity(isModeHovered ? 0.28 : 0.18)
+                            : Color.primary.opacity(isModeHovered ? 0.16 : 0.08)
+                    )
+                }
+                .contentShape(Capsule())
+                .scaleEffect(isModeHovered ? 1.04 : 1.0)
+            }
+            .buttonStyle(.plain)
+            .onHover { updateHover(modeKey, isHovering: $0) }
+            .help(state.sharpiePersistent ? "Sharpie stays until erased or cleared (click to switch to Auto-Fade)" : "Sharpie fades automatically (click to switch to Persistent)")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .glassEffect(.regular.interactive(), in: Capsule())
     }
 
     private var boardOptionsDrawer: some View {
         HStack(spacing: 6) {
             ForEach(BoardMode.allCases) { mode in
+                let hoverKey = "board-\(mode.id)"
+                let isHovered = hoveredID == hoverKey
                 Button {
                     state.setBoardMode(mode)
-                    showBoardOptions = false
+                    activeDrawer = .none
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: mode.symbolName)
@@ -251,11 +412,16 @@ struct FloatingToolbarView: View {
                     .padding(.vertical, 5)
                     .background {
                         if state.boardMode == mode {
-                            Capsule().fill(Color.accentColor.opacity(0.22))
+                            Capsule().fill(Color.accentColor.opacity(isHovered ? 0.30 : 0.22))
+                        } else if isHovered {
+                            Capsule().fill(Color.primary.opacity(0.12))
                         }
                     }
+                    .contentShape(Capsule())
+                    .scaleEffect(isHovered ? 1.04 : 1.0)
                 }
                 .buttonStyle(.plain)
+                .onHover { updateHover(hoverKey, isHovering: $0) }
             }
         }
         .padding(.horizontal, 10)
@@ -265,16 +431,33 @@ struct FloatingToolbarView: View {
 
     // MARK: - Helpers
 
+    private func updateHover(_ id: String, isHovering: Bool) {
+        if isHovering {
+            hoveredID = id
+        } else if hoveredID == id {
+            hoveredID = nil
+        }
+    }
+
     private func toolAccent(for tool: AnnotationTool) -> Color {
         switch tool {
         case .pen: return state.penColor.swiftUIColor
-        case .laser: return state.laserColor.swiftUIColor
+        case .sharpie: return state.sharpieColor.swiftUIColor
         case .eraser: return .pink
         case .focus: return .indigo
         }
     }
 
-    private func toolTint(for tool: AnnotationTool, isSelected: Bool) -> Color {
-        isSelected ? toolAccent(for: tool) : .primary
+    private func toolHelpText(for tool: AnnotationTool) -> String {
+        switch tool {
+        case .pen:
+            return "Pen (1 / P) — Click again for color & width"
+        case .sharpie:
+            return "Sharpie (2 / S) — Click again for color & persistent/timeout mode"
+        case .eraser:
+            return "Eraser (3 / E) — Selectively erase Pen & Sharpie strokes"
+        case .focus:
+            return "Focus Spotlight (4 / F) — Scroll or [ / ] to resize"
+        }
     }
 }
