@@ -323,11 +323,17 @@ final class SessionState {
 
     // Persisted preferences
     var penColor: PenColor {
-        didSet { defaults.set(penColor.rawValue, forKey: DefaultsKey.penColor) }
+        didSet {
+            defaults.set(penColor.rawValue, forKey: DefaultsKey.penColor)
+            onVisualConfigChanged?()
+        }
     }
 
     var penWidth: PenWidth {
-        didSet { defaults.set(penWidth.rawValue, forKey: DefaultsKey.penWidth) }
+        didSet {
+            defaults.set(penWidth.rawValue, forKey: DefaultsKey.penWidth)
+            onVisualConfigChanged?()
+        }
     }
 
     var sharpieColor: SharpieColor {

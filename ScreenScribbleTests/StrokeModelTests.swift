@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import XCTest
 @testable import ScreenScribble
@@ -99,5 +100,19 @@ final class StrokeModelTests: XCTestCase {
         XCTAssertEqual(state.boardMode, .whiteboard)
         state.toggleBoardMode()
         XCTAssertEqual(state.boardMode, .transparent)
+    }
+
+    @MainActor
+    func testCustomToolCursorsAreCachedWithExpectedHotSpots() {
+        let pen1 = ToolCursorFactory.penCursor(color: .red, width: .medium)
+        let pen2 = ToolCursorFactory.penCursor(color: .red, width: .medium)
+        XCTAssertTrue(pen1 === pen2)
+        XCTAssertEqual(pen1.hotSpot, NSCursor.arrow.hotSpot)
+
+        let sharpie1 = ToolCursorFactory.sharpieCursor(color: .cyan)
+        let sharpie2 = ToolCursorFactory.sharpieCursor(color: .cyan)
+        XCTAssertTrue(sharpie1 === sharpie2)
+        XCTAssertEqual(sharpie1.hotSpot.x, sharpie1.image.size.width * 0.5, accuracy: 0.01)
+        XCTAssertEqual(sharpie1.hotSpot.y, sharpie1.image.size.height * 0.5, accuracy: 0.01)
     }
 }

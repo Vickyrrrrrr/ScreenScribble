@@ -145,6 +145,7 @@ final class AnnotationCanvasView: NSView {
             dimOpacity: state.focusDimOpacity,
             scale: scale
         )
+        window?.invalidateCursorRects(for: self)
     }
 
     func syncToolAndFocusState(cursorScreenPoint: NSPoint) {
@@ -277,14 +278,7 @@ final class AnnotationCanvasView: NSView {
 
     override func resetCursorRects() {
         guard !state.isPassThrough else { return }
-        switch state.activeTool {
-        case .pen, .sharpie:
-            addCursorRect(bounds, cursor: .crosshair)
-        case .eraser:
-            addCursorRect(bounds, cursor: .disappearingItem)
-        case .focus:
-            addCursorRect(bounds, cursor: .arrow)
-        }
+        addCursorRect(bounds, cursor: ToolCursorFactory.cursor(for: state))
     }
 
     override func mouseDown(with event: NSEvent) {
