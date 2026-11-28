@@ -74,7 +74,7 @@ struct FloatingToolbarView: View {
             actionButton(
                 id: "action-clear",
                 symbol: "trash",
-                help: "Clear Canvas (C)",
+                help: "Clear Canvas (C or ⌫)",
                 isDisabled: !state.hasStrokes
             ) {
                 state.clearCanvas()

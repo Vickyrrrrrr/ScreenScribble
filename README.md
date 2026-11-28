@@ -27,7 +27,7 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 | Resize Focus Circle | Scroll or `[` / `]` |
 | Toggle Whiteboard / Board Backdrop | `5` or `W` |
 | Toggle Floating Toolbar | `T` |
-| Clear Canvas | `C` |
+| Clear Canvas | `C` or `⌫` (Delete) |
 | Undo / Redo | `⌘Z` / `⌘⇧Z` |
 | Toggle Pass-Through Mode | `Tab` |
 | Hold `Fn` to Pass-Through / Draw (configurable in Menu Bar & Settings) | Hold `Fn` |

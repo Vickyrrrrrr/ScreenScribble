@@ -254,7 +254,7 @@ private struct ShortcutsSettingsPane: View {
             ShortcutRow(action: "Resize Focus Circle", keys: "Scroll or [ / ]"),
             ShortcutRow(action: "Toggle Whiteboard / Board Backdrop", keys: "5 or W"),
             ShortcutRow(action: "Toggle Floating Toolbar", keys: "T"),
-            ShortcutRow(action: "Clear Canvas", keys: "C"),
+            ShortcutRow(action: "Clear Canvas", keys: "C or ⌫"),
             ShortcutRow(action: "Undo / Redo", keys: "⌘Z / ⌘⇧Z"),
             ShortcutRow(action: "Toggle Pass-Through", keys: "Tab"),
             ShortcutRow(action: state.fnKeyMode.title, keys: "Hold Fn"),

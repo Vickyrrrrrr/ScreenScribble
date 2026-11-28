@@ -293,6 +293,11 @@ final class OverlayWindowManager {
             return true
         }
 
+        if event.keyCode == UInt16(kVK_Delete) || event.keyCode == UInt16(kVK_ForwardDelete) {
+            clearAllCanvases()
+            return true
+        }
+
         guard flags.isEmpty || flags == .shift,
               let key = event.charactersIgnoringModifiers?.lowercased() else {
             return false
