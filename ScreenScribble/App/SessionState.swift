@@ -165,6 +165,18 @@ enum PenWidth: String, CaseIterable, Identifiable, Sendable {
         case .thick: return 9.5
         }
     }
+
+    var narrower: PenWidth {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self), idx > 0 else { return self }
+        return all[idx - 1]
+    }
+
+    var wider: PenWidth {
+        let all = Self.allCases
+        guard let idx = all.firstIndex(of: self), idx + 1 < all.count else { return self }
+        return all[idx + 1]
+    }
 }
 
 enum SharpieColor: String, CaseIterable, Identifiable, Sendable {
@@ -837,5 +849,32 @@ final class SessionState {
 
     func adjustFocusRadius(by delta: CGFloat) {
         focusRadius = min(max(focusRadius + delta, Self.focusRadiusRange.lowerBound), Self.focusRadiusRange.upperBound)
+    }
+
+    /// Selects a color by 1-based number key (1–7 for Pen, 1–4 for Sharpie when Sharpie is active).
+    @discardableResult
+    func selectColor(numberKey: Int) -> Bool {
+        let index = numberKey - 1
+        guard index >= 0 else { return false }
+
+        if activeTool == .sharpie {
+            let sharpieColors = SharpieColor.allCases
+            guard index < sharpieColors.count else { return false }
+            sharpieColor = sharpieColors[index]
+            return true
+        }
+
+        let penColors = PenColor.allCases
+        guard index < penColors.count else { return false }
+        penColor = penColors[index]
+        return true
+    }
+
+    func increasePenWidth() {
+        penWidth = penWidth.wider
+    }
+
+    func decreasePenWidth() {
+        penWidth = penWidth.narrower
     }
 }

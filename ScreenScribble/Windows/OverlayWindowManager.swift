@@ -336,26 +336,32 @@ final class OverlayWindowManager {
             return true
         }
 
+        // Pen width +/- (including = without Shift and numpad +/-)
+        if event.keyCode == UInt16(kVK_ANSI_Equal) || event.keyCode == UInt16(kVK_ANSI_KeypadPlus) {
+            state.increasePenWidth()
+            return true
+        }
+        if event.keyCode == UInt16(kVK_ANSI_Minus) || event.keyCode == UInt16(kVK_ANSI_KeypadMinus) {
+            state.decreasePenWidth()
+            return true
+        }
+
         guard flags.isEmpty || flags == .shift,
               let key = event.charactersIgnoringModifiers?.lowercased() else {
             return false
         }
 
+        // Number keys 1–7 cycle/select Pen colors (1–4 for Sharpie when Sharpie is active)
+        if let digit = Int(key), (1...9).contains(digit) {
+            return state.selectColor(numberKey: digit)
+        }
+
         switch key {
-        case "1":
-            state.selectTool(.pen)
+        case "+", "=":
+            state.increasePenWidth()
             return true
-        case "2":
-            state.selectTool(.sharpie)
-            return true
-        case "3":
-            state.selectTool(.eraser)
-            return true
-        case "4":
-            state.selectTool(.focus)
-            return true
-        case "5":
-            state.toggleBoardMode()
+        case "-", "_":
+            state.decreasePenWidth()
             return true
         case "[":
             if state.activeTool == .focus {

@@ -271,6 +271,8 @@ private struct ShortcutsSettingsPane: View {
             }
 
             Section("Built-In Controls") {
+                readOnlyRow(action: "Select Pen Color (1–7) / Sharpie Color (1–4)", keys: "1 – 7")
+                readOnlyRow(action: "Increase / Decrease Pen Width", keys: "+ / -")
                 readOnlyRow(action: "Clear Canvas (Alternate)", keys: "⌫ / ⌦")
                 readOnlyRow(action: "Resize Focus Circle", keys: "Scroll or [ / ]")
                 readOnlyRow(action: "Undo / Redo", keys: "⌘Z / ⌘⇧Z")

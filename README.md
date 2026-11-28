@@ -20,17 +20,21 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 | Action | Shortcut |
 | :--- | :--- |
 | Toggle Overlay (Global, customizable in Settings) | `⌘⇧A` |
-| Pen Tool | `1` or `P` |
-| Sharpie Tool | `2` or `S` |
-| Eraser Tool (Pen & Sharpie) | `3` or `E` |
-| Focus Spotlight | `4` or `F` |
+| Pen Tool | `P` (configurable) |
+| Sharpie Tool | `S` (configurable) |
+| Eraser Tool (Pen & Sharpie) | `E` (configurable) |
+| Focus Spotlight | `F` (configurable) |
+| Select Pen Color (1–7) / Sharpie Color (1–4) | `1` – `7` |
+| Increase / Decrease Pen Width | `+` / `-` |
 | Resize Focus Circle | Scroll or `[` / `]` |
-| Toggle Whiteboard / Board Backdrop | `5` or `W` |
-| Toggle Floating Toolbar | `T` |
-| Clear Canvas | `C` or `⌫` (Delete) |
+| Toggle Whiteboard / Board Backdrop | `W` (configurable) |
+| Toggle Floating Toolbar | `T` (configurable) |
+| Clear Canvas | `C` (configurable) or `⌫` (Delete) |
 | Undo / Redo | `⌘Z` / `⌘⇧Z` |
-| Toggle Pass-Through Mode | `Tab` |
+| Toggle Pass-Through Mode | `Tab` (configurable) |
 | Hold `Fn` to Pass-Through / Draw (configurable in Menu Bar & Settings) | Hold `Fn` |
+| Settings… | `⌘,` (configurable) |
+| Quit | `⌘Q` (configurable) |
 | Hide Overlay | `Esc` |
 
 ## Requirements

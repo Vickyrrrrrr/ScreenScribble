@@ -69,6 +69,53 @@ struct ScreenScribbleApp: App {
             }
         }
 
+        Menu("Pen Color: \(state.penColor.title)") {
+            ForEach(Array(PenColor.allCases.enumerated()), id: \.element.id) { index, color in
+                Button {
+                    state.penColor = color
+                } label: {
+                    HStack {
+                        Text(color.title)
+                        if state.penColor == color {
+                            Spacer()
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+                .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [])
+            }
+        }
+
+        Menu("Pen Width: \(state.penWidth.title)") {
+            ForEach(PenWidth.allCases) { width in
+                Button {
+                    state.penWidth = width
+                } label: {
+                    HStack {
+                        Text("\(width.title) (\(Int(width.points.rounded())) pt)")
+                        if state.penWidth == width {
+                            Spacer()
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+
+            Divider()
+
+            Button("Increase Width") {
+                state.increasePenWidth()
+            }
+            .disabled(state.penWidth == .thick)
+            .keyboardShortcut("+", modifiers: [])
+
+            Button("Decrease Width") {
+                state.decreasePenWidth()
+            }
+            .disabled(state.penWidth == .thin)
+            .keyboardShortcut("-", modifiers: [])
+        }
+
         Menu("Board: \(state.boardMode.title)") {
             Button(state.boardMode == .transparent ? "Enable \(state.preferredBoardStyle.title)" : "Hide Board (Transparent)") {
                 if !state.isOverlayVisible {

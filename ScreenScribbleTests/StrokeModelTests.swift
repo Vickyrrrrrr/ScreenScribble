@@ -169,4 +169,42 @@ final class StrokeModelTests: XCTestCase {
         XCTAssertFalse(reloaded.hasCustomShortcuts)
         XCTAssertEqual(reloaded.shortcut(for: .pen), ShortcutAction.pen.defaultShortcut)
     }
+
+    @MainActor
+    func testNumberKeyColorSelectionAndWidthStepping() {
+        let suiteName = "com.screenscribble.tests.pencontrols.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let state = SessionState(defaults: defaults)
+        state.activeTool = .pen
+
+        // 1–7 select PenColor cases; 8 is out of bounds
+        XCTAssertTrue(state.selectColor(numberKey: 1))
+        XCTAssertEqual(state.penColor, PenColor.allCases[0])
+        XCTAssertTrue(state.selectColor(numberKey: 3))
+        XCTAssertEqual(state.penColor, PenColor.allCases[2])
+        XCTAssertTrue(state.selectColor(numberKey: 7))
+        XCTAssertEqual(state.penColor, PenColor.allCases[6])
+        XCTAssertFalse(state.selectColor(numberKey: 8))
+
+        // Sharpie uses 1–4 for SharpieColor
+        state.activeTool = .sharpie
+        XCTAssertTrue(state.selectColor(numberKey: 2))
+        XCTAssertEqual(state.sharpieColor, SharpieColor.allCases[1])
+        XCTAssertFalse(state.selectColor(numberKey: 5))
+
+        // Width stepping clamps at thin and thick
+        state.penWidth = .thin
+        state.decreasePenWidth()
+        XCTAssertEqual(state.penWidth, .thin)
+        state.increasePenWidth()
+        XCTAssertEqual(state.penWidth, .medium)
+        state.increasePenWidth()
+        XCTAssertEqual(state.penWidth, .thick)
+        state.increasePenWidth()
+        XCTAssertEqual(state.penWidth, .thick)
+        state.decreasePenWidth()
+        XCTAssertEqual(state.penWidth, .medium)
+    }
 }
