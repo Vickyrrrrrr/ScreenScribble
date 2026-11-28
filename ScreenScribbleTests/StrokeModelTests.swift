@@ -140,4 +140,33 @@ final class StrokeModelTests: XCTestCase {
         state.setFnKeyPressed(false)
         XCTAssertTrue(state.effectivePassThrough)
     }
+
+    @MainActor
+    func testConfigurableShortcutsPersistAndReset() {
+        let suiteName = "com.screenscribble.tests.shortcuts.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let state = SessionState(defaults: defaults)
+        XCTAssertFalse(state.hasCustomShortcuts)
+        XCTAssertEqual(state.shortcut(for: .pen).displayString, "P")
+        XCTAssertEqual(state.shortcut(for: .openSettings).displayString, "⌘,")
+        XCTAssertEqual(state.shortcut(for: .quit).displayString, "⌘Q")
+        XCTAssertNotNil(state.shortcut(for: .togglePassThrough).keyEquivalent)
+
+        // Customize Pen and Clear shortcuts
+        let customPen = KeyShortcut(keyCode: 11, carbonModifiers: 0) // kVK_ANSI_B -> "B"
+        state.setShortcut(customPen, for: .pen)
+        XCTAssertTrue(state.hasCustomShortcuts)
+        XCTAssertEqual(state.shortcut(for: .pen).displayString, "B")
+
+        // Reload from persisted UserDefaults
+        let reloaded = SessionState(defaults: defaults)
+        XCTAssertEqual(reloaded.shortcut(for: .pen), customPen)
+
+        // Reset restores defaults
+        reloaded.resetAllShortcuts()
+        XCTAssertFalse(reloaded.hasCustomShortcuts)
+        XCTAssertEqual(reloaded.shortcut(for: .pen), ShortcutAction.pen.defaultShortcut)
+    }
 }

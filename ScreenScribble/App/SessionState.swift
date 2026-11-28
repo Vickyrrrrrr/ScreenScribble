@@ -227,16 +227,90 @@ enum FnKeyMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-// MARK: - Global Hotkey Model
+// MARK: - Configurable Shortcuts
 
-struct HotkeyShortcut: Codable, Equatable, Sendable {
+enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendable {
+    case toggleOverlay
+    case pen
+    case sharpie
+    case eraser
+    case focus
+    case toggleBoard
+    case toggleToolbar
+    case togglePassThrough
+    case clearCanvas
+    case openSettings
+    case quit
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .toggleOverlay: return "Toggle Overlay (Global)"
+        case .pen: return "Pen Tool"
+        case .sharpie: return "Sharpie Tool"
+        case .eraser: return "Eraser Tool"
+        case .focus: return "Focus Spotlight"
+        case .toggleBoard: return "Toggle Whiteboard / Board"
+        case .toggleToolbar: return "Toggle Floating Toolbar"
+        case .togglePassThrough: return "Toggle Pass-Through"
+        case .clearCanvas: return "Clear Canvas"
+        case .openSettings: return "Settings…"
+        case .quit: return "Quit ScreenScribble"
+        }
+    }
+
+    var requiresModifier: Bool {
+        switch self {
+        case .toggleOverlay, .openSettings, .quit:
+            return true
+        default:
+            return false
+        }
+    }
+
+    var defaultShortcut: KeyShortcut {
+        switch self {
+        case .toggleOverlay:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .pen:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_P), carbonModifiers: 0)
+        case .sharpie:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_S), carbonModifiers: 0)
+        case .eraser:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_E), carbonModifiers: 0)
+        case .focus:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_F), carbonModifiers: 0)
+        case .toggleBoard:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_W), carbonModifiers: 0)
+        case .toggleToolbar:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_T), carbonModifiers: 0)
+        case .togglePassThrough:
+            return KeyShortcut(keyCode: UInt32(kVK_Tab), carbonModifiers: 0)
+        case .clearCanvas:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_C), carbonModifiers: 0)
+        case .openSettings:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_Comma), carbonModifiers: UInt32(cmdKey))
+        case .quit:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_Q), carbonModifiers: UInt32(cmdKey))
+        }
+    }
+
+    static func action(for tool: AnnotationTool) -> ShortcutAction {
+        switch tool {
+        case .pen: return .pen
+        case .sharpie: return .sharpie
+        case .eraser: return .eraser
+        case .focus: return .focus
+        }
+    }
+}
+
+struct KeyShortcut: Codable, Equatable, Hashable, Sendable {
     var keyCode: UInt32
     var carbonModifiers: UInt32
 
-    static let defaultToggle = HotkeyShortcut(
-        keyCode: UInt32(kVK_ANSI_A),
-        carbonModifiers: UInt32(cmdKey | shiftKey)
-    )
+    static let defaultToggle = ShortcutAction.toggleOverlay.defaultShortcut
 
     var displayString: String {
         var parts = ""
@@ -246,6 +320,84 @@ struct HotkeyShortcut: Codable, Equatable, Sendable {
         if carbonModifiers & UInt32(cmdKey) != 0 { parts += "⌘" }
         parts += Self.keyLabel(for: keyCode)
         return parts
+    }
+
+    var eventModifiers: SwiftUI.EventModifiers {
+        var mods: SwiftUI.EventModifiers = []
+        if carbonModifiers & UInt32(cmdKey) != 0 { mods.insert(.command) }
+        if carbonModifiers & UInt32(shiftKey) != 0 { mods.insert(.shift) }
+        if carbonModifiers & UInt32(optionKey) != 0 { mods.insert(.option) }
+        if carbonModifiers & UInt32(controlKey) != 0 { mods.insert(.control) }
+        return mods
+    }
+
+    var keyEquivalent: KeyEquivalent? {
+        switch Int(keyCode) {
+        case kVK_ANSI_A: return "a"
+        case kVK_ANSI_B: return "b"
+        case kVK_ANSI_C: return "c"
+        case kVK_ANSI_D: return "d"
+        case kVK_ANSI_E: return "e"
+        case kVK_ANSI_F: return "f"
+        case kVK_ANSI_G: return "g"
+        case kVK_ANSI_H: return "h"
+        case kVK_ANSI_I: return "i"
+        case kVK_ANSI_J: return "j"
+        case kVK_ANSI_K: return "k"
+        case kVK_ANSI_L: return "l"
+        case kVK_ANSI_M: return "m"
+        case kVK_ANSI_N: return "n"
+        case kVK_ANSI_O: return "o"
+        case kVK_ANSI_P: return "p"
+        case kVK_ANSI_Q: return "q"
+        case kVK_ANSI_R: return "r"
+        case kVK_ANSI_S: return "s"
+        case kVK_ANSI_T: return "t"
+        case kVK_ANSI_U: return "u"
+        case kVK_ANSI_V: return "v"
+        case kVK_ANSI_W: return "w"
+        case kVK_ANSI_X: return "x"
+        case kVK_ANSI_Y: return "y"
+        case kVK_ANSI_Z: return "z"
+        case kVK_ANSI_0: return "0"
+        case kVK_ANSI_1: return "1"
+        case kVK_ANSI_2: return "2"
+        case kVK_ANSI_3: return "3"
+        case kVK_ANSI_4: return "4"
+        case kVK_ANSI_5: return "5"
+        case kVK_ANSI_6: return "6"
+        case kVK_ANSI_7: return "7"
+        case kVK_ANSI_8: return "8"
+        case kVK_ANSI_9: return "9"
+        case kVK_ANSI_Comma: return ","
+        case kVK_ANSI_Period: return "."
+        case kVK_ANSI_Slash: return "/"
+        case kVK_ANSI_Semicolon: return ";"
+        case kVK_ANSI_Quote: return "'"
+        case kVK_ANSI_LeftBracket: return "["
+        case kVK_ANSI_RightBracket: return "]"
+        case kVK_ANSI_Backslash: return "\\"
+        case kVK_ANSI_Minus: return "-"
+        case kVK_ANSI_Equal: return "="
+        case kVK_ANSI_Grave: return "`"
+        case kVK_Tab: return .tab
+        case kVK_Space: return .space
+        case kVK_Return: return .return
+        case kVK_Delete: return .delete
+        case kVK_ForwardDelete: return .deleteForward
+        case kVK_Escape: return .escape
+        case kVK_LeftArrow: return .leftArrow
+        case kVK_RightArrow: return .rightArrow
+        case kVK_UpArrow: return .upArrow
+        case kVK_DownArrow: return .downArrow
+        default: return nil
+        }
+    }
+
+    func matches(event: NSEvent) -> Bool {
+        guard UInt32(event.keyCode) == keyCode else { return false }
+        let relevant = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        return Self.carbonModifiers(from: relevant) == carbonModifiers
     }
 
     static func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
@@ -295,7 +447,27 @@ struct HotkeyShortcut: Codable, Equatable, Sendable {
         case kVK_ANSI_7: return "7"
         case kVK_ANSI_8: return "8"
         case kVK_ANSI_9: return "9"
+        case kVK_ANSI_Comma: return ","
+        case kVK_ANSI_Period: return "."
+        case kVK_ANSI_Slash: return "/"
+        case kVK_ANSI_Semicolon: return ";"
+        case kVK_ANSI_Quote: return "'"
+        case kVK_ANSI_LeftBracket: return "["
+        case kVK_ANSI_RightBracket: return "]"
+        case kVK_ANSI_Backslash: return "\\"
+        case kVK_ANSI_Minus: return "-"
+        case kVK_ANSI_Equal: return "="
+        case kVK_ANSI_Grave: return "`"
+        case kVK_Tab: return "⇥"
         case kVK_Space: return "Space"
+        case kVK_Return: return "↩"
+        case kVK_Delete: return "⌫"
+        case kVK_ForwardDelete: return "⌦"
+        case kVK_Escape: return "⎋"
+        case kVK_LeftArrow: return "←"
+        case kVK_RightArrow: return "→"
+        case kVK_UpArrow: return "↑"
+        case kVK_DownArrow: return "↓"
         case kVK_F1: return "F1"
         case kVK_F2: return "F2"
         case kVK_F3: return "F3"
@@ -309,6 +481,19 @@ struct HotkeyShortcut: Codable, Equatable, Sendable {
         case kVK_F11: return "F11"
         case kVK_F12: return "F12"
         default: return "Key(\(keyCode))"
+        }
+    }
+}
+
+typealias HotkeyShortcut = KeyShortcut
+
+extension View {
+    @ViewBuilder
+    func menuKeyboardShortcut(_ shortcut: KeyShortcut) -> some View {
+        if let key = shortcut.keyEquivalent {
+            self.keyboardShortcut(key, modifiers: shortcut.eventModifiers)
+        } else {
+            self
         }
     }
 }
@@ -332,6 +517,7 @@ final class SessionState {
         static let defaultBoardStyle = "defaultBoardStyle"
         static let fnKeyMode = "fnKeyMode"
         static let globalHotkey = "globalHotkey"
+        static let customShortcuts = "customShortcuts"
     }
 
     private let defaults: UserDefaults
@@ -440,13 +626,22 @@ final class SessionState {
         }
     }
 
-    var globalHotkey: HotkeyShortcut {
+    /// Persisted configurable keyboard shortcuts keyed by action.
+    var shortcuts: [ShortcutAction: KeyShortcut] {
         didSet {
-            if let data = try? JSONEncoder().encode(globalHotkey) {
-                defaults.set(data, forKey: DefaultsKey.globalHotkey)
+            let encodedMap = Dictionary(uniqueKeysWithValues: shortcuts.map { ($0.key.rawValue, $0.value) })
+            if let data = try? JSONEncoder().encode(encodedMap) {
+                defaults.set(data, forKey: DefaultsKey.customShortcuts)
             }
-            onHotkeyChanged?(globalHotkey)
+            if let toggle = shortcuts[.toggleOverlay], toggle != oldValue[.toggleOverlay] {
+                onHotkeyChanged?(toggle)
+            }
         }
+    }
+
+    var globalHotkey: KeyShortcut {
+        get { shortcut(for: .toggleOverlay) }
+        set { setShortcut(newValue, for: .toggleOverlay) }
     }
 
     var launchAtLogin: Bool {
@@ -476,6 +671,7 @@ final class SessionState {
     @ObservationIgnored var onToolOrBoardChanged: (() -> Void)?
     @ObservationIgnored var onVisualConfigChanged: (() -> Void)?
     @ObservationIgnored var onHotkeyChanged: ((HotkeyShortcut) -> Void)?
+    @ObservationIgnored var onOpenSettings: (() -> Void)?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -504,12 +700,48 @@ final class SessionState {
         self.preferredBoardStyle = (savedBoard == .blackboard) ? .blackboard : .whiteboard
         self.fnKeyMode = defaults.string(forKey: DefaultsKey.fnKeyMode).flatMap(FnKeyMode.init(rawValue:)) ?? .passThrough
 
-        if let data = defaults.data(forKey: DefaultsKey.globalHotkey),
-           let decoded = try? JSONDecoder().decode(HotkeyShortcut.self, from: data) {
-            self.globalHotkey = decoded
-        } else {
-            self.globalHotkey = .defaultToggle
+        var loadedShortcuts: [ShortcutAction: KeyShortcut] = [:]
+        for action in ShortcutAction.allCases {
+            loadedShortcuts[action] = action.defaultShortcut
         }
+        if let data = defaults.data(forKey: DefaultsKey.customShortcuts),
+           let decoded = try? JSONDecoder().decode([String: KeyShortcut].self, from: data) {
+            for (raw, value) in decoded {
+                if let action = ShortcutAction(rawValue: raw) {
+                    loadedShortcuts[action] = value
+                }
+            }
+        } else if let legacyData = defaults.data(forKey: DefaultsKey.globalHotkey),
+                  let legacyToggle = try? JSONDecoder().decode(KeyShortcut.self, from: legacyData) {
+            loadedShortcuts[.toggleOverlay] = legacyToggle
+        }
+        self.shortcuts = loadedShortcuts
+    }
+
+    // MARK: - Shortcut Helpers
+
+    func shortcut(for action: ShortcutAction) -> KeyShortcut {
+        shortcuts[action] ?? action.defaultShortcut
+    }
+
+    func setShortcut(_ shortcut: KeyShortcut, for action: ShortcutAction) {
+        shortcuts[action] = shortcut
+    }
+
+    func resetShortcut(for action: ShortcutAction) {
+        shortcuts[action] = action.defaultShortcut
+    }
+
+    func resetAllShortcuts() {
+        var resetMap: [ShortcutAction: KeyShortcut] = [:]
+        for action in ShortcutAction.allCases {
+            resetMap[action] = action.defaultShortcut
+        }
+        shortcuts = resetMap
+    }
+
+    var hasCustomShortcuts: Bool {
+        ShortcutAction.allCases.contains { shortcut(for: $0) != $0.defaultShortcut }
     }
 
     // MARK: - Actions

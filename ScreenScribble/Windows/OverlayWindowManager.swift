@@ -270,6 +270,49 @@ final class OverlayWindowManager {
         lastActiveDisplayID = displayID
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
+        // 1. Check user-configured shortcuts first so custom bindings always win.
+        if state.shortcut(for: .openSettings).matches(event: event) {
+            state.onOpenSettings?()
+            return true
+        }
+        if state.shortcut(for: .quit).matches(event: event) {
+            NSApplication.shared.terminate(nil)
+            return true
+        }
+        if state.shortcut(for: .pen).matches(event: event) {
+            state.selectTool(.pen)
+            return true
+        }
+        if state.shortcut(for: .sharpie).matches(event: event) {
+            state.selectTool(.sharpie)
+            return true
+        }
+        if state.shortcut(for: .eraser).matches(event: event) {
+            state.selectTool(.eraser)
+            return true
+        }
+        if state.shortcut(for: .focus).matches(event: event) {
+            state.selectTool(.focus)
+            return true
+        }
+        if state.shortcut(for: .toggleBoard).matches(event: event) {
+            state.toggleBoardMode()
+            return true
+        }
+        if state.shortcut(for: .toggleToolbar).matches(event: event) {
+            state.toggleToolbar()
+            return true
+        }
+        if state.shortcut(for: .togglePassThrough).matches(event: event) {
+            state.togglePassThrough()
+            return true
+        }
+        if state.shortcut(for: .clearCanvas).matches(event: event) {
+            clearAllCanvases()
+            return true
+        }
+
+        // 2. Built-in standard controls (Undo/Redo, Escape, Delete/Backspace clear, Focus resize, 1-5 quick keys).
         if flags.contains(.command) {
             guard let chars = event.charactersIgnoringModifiers?.lowercased() else { return false }
             if chars == "z" {
@@ -288,11 +331,6 @@ final class OverlayWindowManager {
             return true
         }
 
-        if event.keyCode == UInt16(kVK_Tab) {
-            state.togglePassThrough()
-            return true
-        }
-
         if event.keyCode == UInt16(kVK_Delete) || event.keyCode == UInt16(kVK_ForwardDelete) {
             clearAllCanvases()
             return true
@@ -304,26 +342,20 @@ final class OverlayWindowManager {
         }
 
         switch key {
-        case "1", "p":
+        case "1":
             state.selectTool(.pen)
             return true
-        case "2", "s":
+        case "2":
             state.selectTool(.sharpie)
             return true
-        case "3", "e":
+        case "3":
             state.selectTool(.eraser)
             return true
-        case "4", "f":
+        case "4":
             state.selectTool(.focus)
             return true
-        case "5", "w":
+        case "5":
             state.toggleBoardMode()
-            return true
-        case "t":
-            state.toggleToolbar()
-            return true
-        case "c":
-            clearAllCanvases()
             return true
         case "[":
             if state.activeTool == .focus {

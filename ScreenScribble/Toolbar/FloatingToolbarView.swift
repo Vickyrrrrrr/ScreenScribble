@@ -74,7 +74,7 @@ struct FloatingToolbarView: View {
             actionButton(
                 id: "action-clear",
                 symbol: "trash",
-                help: "Clear Canvas (C or ⌫)",
+                help: "Clear Canvas (\(state.shortcut(for: .clearCanvas).displayString) or ⌫)",
                 isDisabled: !state.hasStrokes
             ) {
                 state.clearCanvas()
@@ -91,7 +91,7 @@ struct FloatingToolbarView: View {
             actionButton(
                 id: "action-hide-toolbar",
                 symbol: "xmark",
-                help: "Hide Floating Toolbar (T)",
+                help: "Hide Floating Toolbar (\(state.shortcut(for: .toggleToolbar).displayString))",
                 isDisabled: false
             ) {
                 activeDrawer = .none
@@ -195,7 +195,7 @@ struct FloatingToolbarView: View {
         .onHover { hovering in
             updateHover(hoverKey, isHovering: hovering)
         }
-        .help("Board Mode: \(state.boardMode.title) (5 / W)")
+        .help("Board Mode: \(state.boardMode.title) (\(state.shortcut(for: .toggleBoard).displayString))")
     }
 
     private var passThroughButton: some View {
@@ -228,7 +228,7 @@ struct FloatingToolbarView: View {
         .onHover { hovering in
             updateHover(hoverKey, isHovering: hovering)
         }
-        .help(passThrough ? "Pass-Through Active (\(state.fnKeyMode.title))" : "Pass-Through Mode (Tab or \(state.fnKeyMode.title))")
+        .help(passThrough ? "Pass-Through Active (\(state.fnKeyMode.title))" : "Pass-Through Mode (\(state.shortcut(for: .togglePassThrough).displayString) or \(state.fnKeyMode.title))")
     }
 
     private func actionButton(
@@ -454,15 +454,16 @@ struct FloatingToolbarView: View {
     }
 
     private func toolHelpText(for tool: AnnotationTool) -> String {
+        let key = state.shortcut(for: ShortcutAction.action(for: tool)).displayString
         switch tool {
         case .pen:
-            return "Pen (1 / P) — Click again for color & width"
+            return "Pen (\(key)) — Click again for color & width"
         case .sharpie:
-            return "Sharpie (2 / S) — Click again for color & persistent/timeout mode"
+            return "Sharpie (\(key)) — Click again for color & persistent/timeout mode"
         case .eraser:
-            return "Eraser (3 / E) — Selectively erase Pen & Sharpie strokes"
+            return "Eraser (\(key)) — Selectively erase Pen & Sharpie strokes"
         case .focus:
-            return "Focus Spotlight (4 / F) — Scroll or [ / ] to resize"
+            return "Focus Spotlight (\(key)) — Scroll or [ / ] to resize"
         }
     }
 }

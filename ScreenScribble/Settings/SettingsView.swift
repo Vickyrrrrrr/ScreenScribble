@@ -238,47 +238,96 @@ private struct ToolsSettingsPane: View {
 private struct ShortcutsSettingsPane: View {
     @Bindable var state: SessionState
 
-    private struct ShortcutRow: Identifiable {
-        let id = UUID()
-        let action: String
-        let keys: String
-    }
+    private let appActions: [ShortcutAction] = [.toggleOverlay, .openSettings, .quit]
+    private let toolActions: [ShortcutAction] = [
+        .pen, .sharpie, .eraser, .focus,
+        .toggleBoard, .toggleToolbar, .togglePassThrough, .clearCanvas
+    ]
 
-    private var rows: [ShortcutRow] {
-        [
-            ShortcutRow(action: "Toggle Overlay (Global)", keys: state.globalHotkey.displayString),
-            ShortcutRow(action: "Pen Tool", keys: "1 or P"),
-            ShortcutRow(action: "Sharpie Tool", keys: "2 or S"),
-            ShortcutRow(action: "Eraser Tool (Pen & Sharpie)", keys: "3 or E"),
-            ShortcutRow(action: "Focus Spotlight", keys: "4 or F"),
-            ShortcutRow(action: "Resize Focus Circle", keys: "Scroll or [ / ]"),
-            ShortcutRow(action: "Toggle Whiteboard / Board Backdrop", keys: "5 or W"),
-            ShortcutRow(action: "Toggle Floating Toolbar", keys: "T"),
-            ShortcutRow(action: "Clear Canvas", keys: "C or ⌫"),
-            ShortcutRow(action: "Undo / Redo", keys: "⌘Z / ⌘⇧Z"),
-            ShortcutRow(action: "Toggle Pass-Through", keys: "Tab"),
-            ShortcutRow(action: state.fnKeyMode.title, keys: "Hold Fn"),
-            ShortcutRow(action: "Hide Overlay", keys: "Esc")
-        ]
+    private var duplicateShortcuts: Set<KeyShortcut> {
+        var seen = Set<KeyShortcut>()
+        var duplicates = Set<KeyShortcut>()
+        for action in ShortcutAction.allCases {
+            let s = state.shortcut(for: action)
+            if !seen.insert(s).inserted {
+                duplicates.insert(s)
+            }
+        }
+        return duplicates
     }
 
     var body: some View {
         Form {
-            Section("Keyboard Controls") {
-                ForEach(rows) { row in
+            Section("Global & App") {
+                ForEach(appActions) { action in
+                    shortcutEditorRow(for: action)
+                }
+            }
+
+            Section("Tools & Canvas") {
+                ForEach(toolActions) { action in
+                    shortcutEditorRow(for: action)
+                }
+            }
+
+            Section("Built-In Controls") {
+                readOnlyRow(action: "Clear Canvas (Alternate)", keys: "⌫ / ⌦")
+                readOnlyRow(action: "Resize Focus Circle", keys: "Scroll or [ / ]")
+                readOnlyRow(action: "Undo / Redo", keys: "⌘Z / ⌘⇧Z")
+                readOnlyRow(action: state.fnKeyMode.title, keys: "Hold Fn")
+                readOnlyRow(action: "Hide Overlay", keys: "Esc")
+            }
+
+            if state.hasCustomShortcuts {
+                Section {
                     HStack {
-                        Text(row.action)
                         Spacer()
-                        Text(row.keys)
-                            .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .monospaced()
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3)
-                            .glassEffect(.regular, in: Capsule())
+                        Button("Reset All Shortcuts to Defaults") {
+                            state.resetAllShortcuts()
+                        }
+                        Spacer()
                     }
                 }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func shortcutEditorRow(for action: ShortcutAction) -> some View {
+        let current = state.shortcut(for: action)
+        let isDuplicate = duplicateShortcuts.contains(current)
+
+        return HStack {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(action.title)
+                if isDuplicate {
+                    Text("Conflicts with another shortcut")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                }
+            }
+            Spacer()
+            HotkeyRecorderView(
+                shortcut: Binding(
+                    get: { state.shortcut(for: action) },
+                    set: { state.setShortcut($0, for: action) }
+                ),
+                defaultShortcut: action.defaultShortcut,
+                requiresModifier: action.requiresModifier
+            )
+        }
+    }
+
+    private func readOnlyRow(action: String, keys: String) -> some View {
+        HStack {
+            Text(action)
+            Spacer()
+            Text(keys)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .monospaced()
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .glassEffect(.regular, in: Capsule())
+        }
     }
 }

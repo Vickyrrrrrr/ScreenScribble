@@ -21,6 +21,9 @@ struct ScreenScribbleApp: App {
     var body: some Scene {
         MenuBarExtra("ScreenScribble", systemImage: controller.state.menuBarSymbolName) {
             menuBarContent
+                .onAppear {
+                    wireSettingsAction()
+                }
         }
         .menuBarExtraStyle(.menu)
 
@@ -29,13 +32,22 @@ struct ScreenScribbleApp: App {
         }
     }
 
+    private func wireSettingsAction() {
+        controller.state.onOpenSettings = { [controller, openSettings] in
+            controller.windowManager.hideOverlay(suppressAutoClear: true)
+            NSApplication.shared.activate()
+            openSettings()
+        }
+    }
+
     @ViewBuilder
     private var menuBarContent: some View {
         let state = controller.state
 
-        Button(state.isOverlayVisible ? "Hide Overlay  (\(state.globalHotkey.displayString))" : "Start Annotating  (\(state.globalHotkey.displayString))") {
+        Button(state.isOverlayVisible ? "Hide Overlay" : "Start Annotating") {
             state.toggleOverlay()
         }
+        .menuKeyboardShortcut(state.shortcut(for: .toggleOverlay))
 
         Divider()
 
@@ -53,10 +65,22 @@ struct ScreenScribbleApp: App {
                         }
                     }
                 }
+                .menuKeyboardShortcut(state.shortcut(for: ShortcutAction.action(for: tool)))
             }
         }
 
         Menu("Board: \(state.boardMode.title)") {
+            Button(state.boardMode == .transparent ? "Enable \(state.preferredBoardStyle.title)" : "Hide Board (Transparent)") {
+                if !state.isOverlayVisible {
+                    state.setBoardMode(state.preferredBoardStyle, ensureVisible: true)
+                } else {
+                    state.toggleBoardMode()
+                }
+            }
+            .menuKeyboardShortcut(state.shortcut(for: .toggleBoard))
+
+            Divider()
+
             ForEach(BoardMode.allCases) { mode in
                 Button {
                     state.setBoardMode(mode, ensureVisible: true)
@@ -73,16 +97,16 @@ struct ScreenScribbleApp: App {
             }
         }
 
-        Toggle("Show Floating Toolbar  (T)", isOn: Binding(
+        Toggle("Show Floating Toolbar", isOn: Binding(
             get: { state.isToolbarVisible },
             set: { state.setToolbarVisible($0) }
         ))
+        .menuKeyboardShortcut(state.shortcut(for: .toggleToolbar))
 
         Toggle("Pass-Through Mode", isOn: Binding(
             get: { state.effectivePassThrough },
             set: { newValue in
                 if state.fnKeyMode == .draw {
-                    // Switching out of pass-through from menu switches Fn back to Pass-Through mode.
                     state.setFnKeyMode(newValue ? .draw : .passThrough)
                 } else if state.isPassThrough != newValue {
                     state.togglePassThrough()
@@ -90,6 +114,7 @@ struct ScreenScribbleApp: App {
             }
         ))
         .disabled(!state.isOverlayVisible)
+        .menuKeyboardShortcut(state.shortcut(for: .togglePassThrough))
 
         Menu("Fn Key: Hold to \(state.fnKeyMode.shortTitle)") {
             ForEach(FnKeyMode.allCases) { mode in
@@ -111,6 +136,7 @@ struct ScreenScribbleApp: App {
             state.clearCanvas()
         }
         .disabled(!state.hasStrokes)
+        .menuKeyboardShortcut(state.shortcut(for: .clearCanvas))
 
         Divider()
 
@@ -127,16 +153,14 @@ struct ScreenScribbleApp: App {
         Divider()
 
         Button("Settings…") {
-            // Hide overlay temporarily without triggering auto-clear so the Settings window is never obscured.
-            controller.windowManager.hideOverlay(suppressAutoClear: true)
-            NSApplication.shared.activate()
-            openSettings()
+            wireSettingsAction()
+            state.onOpenSettings?()
         }
-        .keyboardShortcut(",", modifiers: .command)
+        .menuKeyboardShortcut(state.shortcut(for: .openSettings))
 
         Button("Quit ScreenScribble") {
             NSApplication.shared.terminate(nil)
         }
-        .keyboardShortcut("q", modifiers: .command)
+        .menuKeyboardShortcut(state.shortcut(for: .quit))
     }
 }

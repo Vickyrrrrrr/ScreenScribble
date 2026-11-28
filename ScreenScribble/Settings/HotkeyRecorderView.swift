@@ -2,14 +2,18 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Lightweight native hotkey capture pill for customizing the global toggle shortcut in Settings.
+/// Lightweight native shortcut capture pill supporting both modifier combos (e.g. ⌘⇧A, ⌘,)
+/// and single-key canvas shortcuts (e.g. P, S, E, F, W, T, C, Tab, ⌫).
 struct HotkeyRecorderView: View {
-    @Binding var shortcut: HotkeyShortcut
+    @Binding var shortcut: KeyShortcut
+    var defaultShortcut: KeyShortcut = .defaultToggle
+    var requiresModifier: Bool = true
+
     @State private var isRecording: Bool = false
     @State private var monitor: Any?
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button {
                 if isRecording {
                     stopRecording()
@@ -17,12 +21,12 @@ struct HotkeyRecorderView: View {
                     startRecording()
                 }
             } label: {
-                Text(isRecording ? "Press Shortcut…" : shortcut.displayString)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                Text(isRecording ? (requiresModifier ? "Press Combo…" : "Press Key…") : shortcut.displayString)
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                     .monospaced()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 5)
-                    .frame(minWidth: 96)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 4)
+                    .frame(minWidth: 74)
                     .glassEffect(
                         isRecording ? .regular.tint(.accentColor).interactive() : .regular.interactive(),
                         in: Capsule()
@@ -30,14 +34,17 @@ struct HotkeyRecorderView: View {
             }
             .buttonStyle(.plain)
 
-            if shortcut != .defaultToggle {
-                Button("Reset") {
+            if shortcut != defaultShortcut {
+                Button {
                     stopRecording()
-                    shortcut = .defaultToggle
+                    shortcut = defaultShortcut
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .help("Reset to default (\(defaultShortcut.displayString))")
             }
         }
         .onDisappear {
@@ -53,12 +60,14 @@ struct HotkeyRecorderView: View {
                 stopRecording()
                 return nil
             }
-            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-            let carbonMods = HotkeyShortcut.carbonModifiers(from: flags)
-            // Require at least one modifier key so normal typing is never hijacked.
-            guard carbonMods != 0 else { return nil }
 
-            shortcut = HotkeyShortcut(keyCode: UInt32(event.keyCode), carbonModifiers: carbonMods)
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            let carbonMods = KeyShortcut.carbonModifiers(from: flags)
+            if requiresModifier && carbonMods == 0 {
+                return nil
+            }
+
+            shortcut = KeyShortcut(keyCode: UInt32(event.keyCode), carbonModifiers: carbonMods)
             stopRecording()
             return nil
         }
