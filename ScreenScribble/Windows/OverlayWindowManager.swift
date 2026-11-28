@@ -1,0 +1,324 @@
+import AppKit
+import Carbon.HIToolbox
+import SwiftUI
+
+/// Orchestrates per-display CanvasPanels, the floating Liquid Glass ToolbarPanel,
+/// global hotkey binding, keyboard shortcuts, and zero-CPU idle sleep on hide.
+@MainActor
+final class OverlayWindowManager {
+    let state: SessionState
+    private let hotkeyManager = HotkeyManager()
+
+    private var canvasPanels: [CGDirectDisplayID: (panel: CanvasPanel, view: AnnotationCanvasView)] = [:]
+    private var toolbarPanel: ToolbarPanel?
+    private var lastActiveDisplayID: CGDirectDisplayID?
+    private var screenObserver: NSObjectProtocol?
+
+    init(state: SessionState) {
+        self.state = state
+        wireStateCallbacks()
+        observeScreenChanges()
+        hotkeyManager.register(shortcut: state.globalHotkey) { [weak self] in
+            self?.toggleOverlay()
+        }
+    }
+
+    isolated deinit {
+        if let screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+        }
+    }
+
+    // MARK: - Wiring
+
+    private func wireStateCallbacks() {
+        state.onToggleOverlay = { [weak self] in self?.toggleOverlay() }
+        state.onShowOverlay = { [weak self] in self?.showOverlay() }
+        state.onHideOverlay = { [weak self] in self?.hideOverlay(suppressAutoClear: false) }
+        state.onClearCanvas = { [weak self] in self?.clearAllCanvases() }
+        state.onUndo = { [weak self] in self?.undoActiveCanvas() }
+        state.onRedo = { [weak self] in self?.redoActiveCanvas() }
+        state.onPassThroughChanged = { [weak self] in self?.syncPassThrough() }
+        state.onToolOrBoardChanged = { [weak self] in self?.syncAllCanvases() }
+        state.onVisualConfigChanged = { [weak self] in self?.syncVisualConfig() }
+        state.onHotkeyChanged = { [weak self] shortcut in
+            self?.hotkeyManager.register(shortcut: shortcut) { [weak self] in
+                self?.toggleOverlay()
+            }
+        }
+    }
+
+    private func observeScreenChanges() {
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.reconcileScreens()
+            }
+        }
+    }
+
+    // MARK: - Show / Hide Lifecycle
+
+    func toggleOverlay() {
+        if state.isOverlayVisible {
+            hideOverlay(suppressAutoClear: false)
+        } else {
+            showOverlay()
+        }
+    }
+
+    func showOverlay() {
+        reconcileScreens()
+        ensureToolbarPanel()
+
+        state.isOverlayVisible = true
+        let mouseScreen = screenContainingCursor() ?? NSScreen.main ?? NSScreen.screens.first
+        let cursorLocation = NSEvent.mouseLocation
+
+        for (displayID, entry) in canvasPanels {
+            entry.panel.ignoresMouseEvents = state.isPassThrough
+            entry.view.syncBoardMode()
+            entry.view.syncVisualConfig()
+            entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
+
+            if state.isPassThrough {
+                entry.panel.orderFrontRegardless()
+            } else if let mouseScreen, displayID == Self.displayID(for: mouseScreen) {
+                lastActiveDisplayID = displayID
+                entry.panel.makeKeyAndOrderFront(nil)
+            } else {
+                entry.panel.orderFrontRegardless()
+            }
+        }
+
+        if let toolbarPanel {
+            if let mouseScreen {
+                toolbarPanel.positionAtBottomCenter(of: mouseScreen)
+            }
+            toolbarPanel.orderFrontRegardless()
+        }
+    }
+
+    func hideOverlay(suppressAutoClear: Bool = false) {
+        guard state.isOverlayVisible else { return }
+        state.isOverlayVisible = false
+        let shouldClear = !suppressAutoClear && state.autoClearOnHide
+
+        for entry in canvasPanels.values {
+            entry.view.prepareForHide(autoClear: shouldClear)
+            entry.panel.orderOut(nil)
+        }
+        toolbarPanel?.orderOut(nil)
+        refreshHistoryState()
+    }
+
+    // MARK: - Multi-Display Reconciliation
+
+    private func reconcileScreens() {
+        let currentScreens = NSScreen.screens
+        var activeIDs = Set<CGDirectDisplayID>()
+
+        for screen in currentScreens {
+            let id = Self.displayID(for: screen)
+            activeIDs.insert(id)
+
+            if let existing = canvasPanels[id] {
+                if existing.panel.frame != screen.frame {
+                    existing.panel.setFrame(screen.frame, display: state.isOverlayVisible)
+                }
+            } else {
+                let panel = CanvasPanel(screenFrame: screen.frame)
+                let canvasView = AnnotationCanvasView(
+                    frame: NSRect(origin: .zero, size: screen.frame.size),
+                    state: state
+                )
+                canvasView.autoresizingMask = [.width, .height]
+                canvasView.onHistoryStateChanged = { [weak self] in
+                    self?.lastActiveDisplayID = id
+                    self?.refreshHistoryState()
+                }
+                panel.contentView = canvasView
+                panel.onKeyDown = { [weak self] event in
+                    self?.handleCanvasKeyEvent(event, on: id) ?? false
+                }
+                canvasPanels[id] = (panel, canvasView)
+            }
+        }
+
+        // Safely retire panels for disconnected displays to avoid WindowServer leaks.
+        for (id, entry) in canvasPanels where !activeIDs.contains(id) {
+            entry.view.prepareForHide(autoClear: true)
+            entry.panel.orderOut(nil)
+            entry.panel.contentView = nil
+            entry.panel.close()
+            canvasPanels.removeValue(forKey: id)
+        }
+    }
+
+    private func ensureToolbarPanel() {
+        guard toolbarPanel == nil else { return }
+        toolbarPanel = ToolbarPanel(state: state)
+    }
+
+    // MARK: - Synchronization
+
+    private func syncPassThrough() {
+        guard state.isOverlayVisible else { return }
+        let cursorLocation = NSEvent.mouseLocation
+        for (displayID, entry) in canvasPanels {
+            entry.panel.ignoresMouseEvents = state.isPassThrough
+            entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
+            if !state.isPassThrough, let screen = screenContainingCursor(), displayID == Self.displayID(for: screen) {
+                entry.panel.makeKeyAndOrderFront(nil)
+            }
+        }
+        toolbarPanel?.orderFrontRegardless()
+    }
+
+    private func syncAllCanvases() {
+        let cursorLocation = NSEvent.mouseLocation
+        for entry in canvasPanels.values {
+            entry.view.syncBoardMode()
+            entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
+        }
+        if state.isOverlayVisible {
+            toolbarPanel?.orderFrontRegardless()
+        }
+    }
+
+    private func syncVisualConfig() {
+        for entry in canvasPanels.values {
+            entry.view.syncVisualConfig()
+        }
+    }
+
+    // MARK: - Canvas Commands
+
+    private func clearAllCanvases() {
+        for entry in canvasPanels.values {
+            entry.view.clearAll(recordUndo: true)
+        }
+        refreshHistoryState()
+    }
+
+    private func undoActiveCanvas() {
+        if let target = activeCanvasView(), target.canUndo {
+            target.undo()
+        } else if let anyUndoable = canvasPanels.values.first(where: { $0.view.canUndo })?.view {
+            anyUndoable.undo()
+        }
+        refreshHistoryState()
+    }
+
+    private func redoActiveCanvas() {
+        if let target = activeCanvasView(), target.canRedo {
+            target.redo()
+        } else if let anyRedoable = canvasPanels.values.first(where: { $0.view.canRedo })?.view {
+            anyRedoable.redo()
+        }
+        refreshHistoryState()
+    }
+
+    private func activeCanvasView() -> AnnotationCanvasView? {
+        if let id = lastActiveDisplayID, let entry = canvasPanels[id] {
+            return entry.view
+        }
+        if let screen = screenContainingCursor(), let entry = canvasPanels[Self.displayID(for: screen)] {
+            return entry.view
+        }
+        return canvasPanels.values.first?.view
+    }
+
+    private func refreshHistoryState() {
+        state.hasStrokes = canvasPanels.values.contains { $0.view.hasStrokes }
+        state.canUndo = canvasPanels.values.contains { $0.view.canUndo }
+        state.canRedo = canvasPanels.values.contains { $0.view.canRedo }
+    }
+
+    // MARK: - Keyboard Shortcuts on Active Overlay
+
+    private func handleCanvasKeyEvent(_ event: NSEvent, on displayID: CGDirectDisplayID) -> Bool {
+        lastActiveDisplayID = displayID
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+
+        // Command shortcuts (Undo / Redo)
+        if flags.contains(.command) {
+            guard let chars = event.charactersIgnoringModifiers?.lowercased() else { return false }
+            if chars == "z" {
+                if flags.contains(.shift) {
+                    redoActiveCanvas()
+                } else {
+                    undoActiveCanvas()
+                }
+                return true
+            }
+            return false
+        }
+
+        // Escape dismisses overlay cleanly
+        if event.keyCode == UInt16(kVK_Escape) {
+            hideOverlay(suppressAutoClear: false)
+            return true
+        }
+
+        // Tab toggles Pass-Through mode
+        if event.keyCode == UInt16(kVK_Tab) {
+            state.togglePassThrough()
+            return true
+        }
+
+        guard flags.isEmpty || flags == .shift,
+              let key = event.charactersIgnoringModifiers?.lowercased() else {
+            return false
+        }
+
+        switch key {
+        case "1", "p":
+            state.selectTool(.pen)
+            return true
+        case "2", "l":
+            state.selectTool(.laser)
+            return true
+        case "3", "e":
+            state.selectTool(.eraser)
+            return true
+        case "4", "f":
+            state.selectTool(.focus)
+            return true
+        case "5", "w":
+            state.cycleBoardMode()
+            return true
+        case "c":
+            clearAllCanvases()
+            return true
+        case "[":
+            if state.activeTool == .focus {
+                state.adjustFocusRadius(by: -18)
+                return true
+            }
+            return false
+        case "]":
+            if state.activeTool == .focus {
+                state.adjustFocusRadius(by: 18)
+                return true
+            }
+            return false
+        default:
+            return false
+        }
+    }
+
+    // MARK: - Screen Utilities
+
+    private func screenContainingCursor() -> NSScreen? {
+        let pt = NSEvent.mouseLocation
+        return NSScreen.screens.first { NSMouseInRect(pt, $0.frame, false) }
+    }
+
+    private static func displayID(for screen: NSScreen) -> CGDirectDisplayID {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+}
