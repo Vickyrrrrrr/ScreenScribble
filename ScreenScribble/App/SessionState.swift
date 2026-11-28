@@ -197,6 +197,36 @@ enum SharpieColor: String, CaseIterable, Identifiable, Sendable {
     var cgColor: CGColor { nsColor.cgColor }
 }
 
+enum FnKeyMode: String, CaseIterable, Identifiable, Sendable {
+    case passThrough
+    case draw
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .passThrough: return "Hold Fn to Pass-Through"
+        case .draw: return "Hold Fn to Draw"
+        }
+    }
+
+    var shortTitle: String {
+        switch self {
+        case .passThrough: return "Pass-Through"
+        case .draw: return "Draw"
+        }
+    }
+
+    var descriptionText: String {
+        switch self {
+        case .passThrough:
+            return "Draw by default; hold Fn to temporarily click through to apps underneath."
+        case .draw:
+            return "Pass-through by default; hold Fn whenever you want to draw or spotlight."
+        }
+    }
+}
+
 // MARK: - Global Hotkey Model
 
 struct HotkeyShortcut: Codable, Equatable, Sendable {
@@ -300,6 +330,7 @@ final class SessionState {
         static let focusDimOpacity = "focusDimOpacity"
         static let autoClearOnHide = "autoClearOnHide"
         static let defaultBoardStyle = "defaultBoardStyle"
+        static let fnKeyMode = "fnKeyMode"
         static let globalHotkey = "globalHotkey"
     }
 
@@ -310,11 +341,22 @@ final class SessionState {
     /// Floating toolbar stays hidden on activation by default; controlled via its own toggle / shortcut `T`.
     var isToolbarVisible: Bool = false
     var isPassThrough: Bool = false
+    var isFnKeyPressed: Bool = false
     var activeTool: AnnotationTool = .pen
     var boardMode: BoardMode = .transparent
     var canUndo: Bool = false
     var canRedo: Bool = false
     var hasStrokes: Bool = false
+
+    /// Effective click-through state combining manual Pass-Through (`Tab`) and the `Fn` key mode.
+    var effectivePassThrough: Bool {
+        switch fnKeyMode {
+        case .passThrough:
+            return isPassThrough || isFnKeyPressed
+        case .draw:
+            return !isFnKeyPressed
+        }
+    }
 
     /// Menu bar icon reflects the active tool while overlay is active, and reverts to `scribble` when hidden.
     var menuBarSymbolName: String {
@@ -390,6 +432,14 @@ final class SessionState {
         }
     }
 
+    /// Controls whether holding the Fn key enables Pass-Through (draw by default) or enables Draw (pass-through by default).
+    var fnKeyMode: FnKeyMode {
+        didSet {
+            defaults.set(fnKeyMode.rawValue, forKey: DefaultsKey.fnKeyMode)
+            onPassThroughChanged?()
+        }
+    }
+
     var globalHotkey: HotkeyShortcut {
         didSet {
             if let data = try? JSONEncoder().encode(globalHotkey) {
@@ -452,6 +502,7 @@ final class SessionState {
         self.autoClearOnHide = defaults.bool(forKey: DefaultsKey.autoClearOnHide)
         let savedBoard = defaults.string(forKey: DefaultsKey.defaultBoardStyle).flatMap(BoardMode.init(rawValue:))
         self.preferredBoardStyle = (savedBoard == .blackboard) ? .blackboard : .whiteboard
+        self.fnKeyMode = defaults.string(forKey: DefaultsKey.fnKeyMode).flatMap(FnKeyMode.init(rawValue:)) ?? .passThrough
 
         if let data = defaults.data(forKey: DefaultsKey.globalHotkey),
            let decoded = try? JSONDecoder().decode(HotkeyShortcut.self, from: data) {
@@ -524,6 +575,19 @@ final class SessionState {
 
     func togglePassThrough() {
         isPassThrough.toggle()
+        onPassThroughChanged?()
+    }
+
+    func setFnKeyMode(_ mode: FnKeyMode) {
+        fnKeyMode = mode
+        if mode == .draw {
+            isPassThrough = false
+        }
+    }
+
+    func setFnKeyPressed(_ pressed: Bool) {
+        guard isFnKeyPressed != pressed else { return }
+        isFnKeyPressed = pressed
         onPassThroughChanged?()
     }
 

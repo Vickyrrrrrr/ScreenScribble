@@ -102,7 +102,7 @@ final class AnnotationCanvasView: NSView {
         let scale = window?.backingScaleFactor ?? 2.0
         activePenLayer.contentsScale = scale
         activeSharpieLayer.contentsScale = scale
-        if state.activeTool == .focus && state.isOverlayVisible && !state.isPassThrough {
+        if state.activeTool == .focus && state.isOverlayVisible && !state.effectivePassThrough {
             focusSpotlightLayer.updateAppearance(
                 radius: state.focusRadius,
                 dimOpacity: state.focusDimOpacity,
@@ -149,7 +149,7 @@ final class AnnotationCanvasView: NSView {
     }
 
     func syncToolAndFocusState(cursorScreenPoint: NSPoint) {
-        let shouldShowFocus = state.isOverlayVisible && !state.isPassThrough && state.activeTool == .focus
+        let shouldShowFocus = state.isOverlayVisible && !state.effectivePassThrough && state.activeTool == .focus
         updateFocusTrackingArea(enabled: shouldShowFocus)
 
         if shouldShowFocus {
@@ -277,8 +277,73 @@ final class AnnotationCanvasView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
-        guard !state.isPassThrough else { return }
+        guard !state.effectivePassThrough else { return }
         addCursorRect(bounds, cursor: ToolCursorFactory.cursor(for: state))
+    }
+
+    /// Commits any in-flight Pen/Sharpie/Eraser gesture cleanly when entering pass-through (e.g., releasing Fn).
+    func finishActiveGestureIfNeeded() {
+        let scale = window?.backingScaleFactor ?? 2.0
+
+        if isDrawingPen {
+            isDrawingPen = false
+            strokeBuilder.finish()
+            let committed = CommittedStroke(
+                kind: .pen,
+                points: strokeBuilder.points,
+                lineWidth: state.penWidth.points,
+                color: state.penColor.cgColor,
+                contentsScale: scale
+            )
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            strokes.append(committed)
+            committedStrokesLayer.addSublayer(committed.layer)
+            activePenLayer.path = nil
+            CATransaction.commit()
+            undoStack.append(.addStroke(committed))
+            redoStack.removeAll()
+            onHistoryStateChanged?()
+        } else if isDrawingSharpie {
+            isDrawingSharpie = false
+            strokeBuilder.finish()
+            let committed = CommittedStroke(
+                kind: .sharpie,
+                points: strokeBuilder.points,
+                lineWidth: SharpieStrokeLayer.baseLineWidth,
+                color: state.sharpieColor.cgColor,
+                contentsScale: scale
+            )
+            if state.sharpiePersistent {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                strokes.append(committed)
+                committedStrokesLayer.addSublayer(committed.layer)
+                activeSharpieLayer.setPath(nil)
+                CATransaction.commit()
+                undoStack.append(.addStroke(committed))
+                redoStack.removeAll()
+                onHistoryStateChanged?()
+            } else {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                fadingSharpies.append(committed)
+                fadingSharpiesLayer.addSublayer(committed.layer)
+                activeSharpieLayer.setPath(nil)
+                CATransaction.commit()
+                animateAndExpireFadingSharpie(committed, duration: state.sharpieFadeDuration)
+                onHistoryStateChanged?()
+            }
+        } else if isErasing {
+            isErasing = false
+            lastEraserPoint = nil
+            if !pendingErasedBatch.isEmpty {
+                undoStack.append(.eraseStrokes(pendingErasedBatch))
+                redoStack.removeAll()
+                pendingErasedBatch.removeAll(keepingCapacity: true)
+                onHistoryStateChanged?()
+            }
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -434,13 +499,13 @@ final class AnnotationCanvasView: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
-        guard state.activeTool == .focus, state.isOverlayVisible, !state.isPassThrough else { return }
+        guard state.activeTool == .focus, state.isOverlayVisible, !state.effectivePassThrough else { return }
         let pt = convert(event.locationInWindow, from: nil)
         updateFocus(at: pt)
     }
 
     override func mouseEntered(with event: NSEvent) {
-        guard state.activeTool == .focus, state.isOverlayVisible, !state.isPassThrough else { return }
+        guard state.activeTool == .focus, state.isOverlayVisible, !state.effectivePassThrough else { return }
         let pt = convert(event.locationInWindow, from: nil)
         updateFocus(at: pt)
     }
@@ -451,7 +516,7 @@ final class AnnotationCanvasView: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        guard state.activeTool == .focus, !state.isPassThrough else {
+        guard state.activeTool == .focus, !state.effectivePassThrough else {
             super.scrollWheel(with: event)
             return
         }

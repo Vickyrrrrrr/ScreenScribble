@@ -10,6 +10,7 @@
 		A10000012C00000100000001 /* ScreenScribbleApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000012C00000100000001 /* ScreenScribbleApp.swift */; };
 		A10000022C00000100000001 /* SessionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000022C00000100000001 /* SessionState.swift */; };
 		A10000032C00000100000001 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000032C00000100000001 /* HotkeyManager.swift */; };
+		A10000102C00000100000001 /* FnKeyMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000122C00000100000001 /* FnKeyMonitor.swift */; };
 		A10000042C00000100000001 /* OverlayWindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000042C00000100000001 /* OverlayWindowManager.swift */; };
 		A10000052C00000100000001 /* CanvasPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000052C00000100000001 /* CanvasPanel.swift */; };
 		A10000062C00000100000001 /* ToolbarPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000062C00000100000001 /* ToolbarPanel.swift */; };
@@ -40,6 +41,7 @@
 		B10000012C00000100000001 /* ScreenScribbleApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenScribbleApp.swift; sourceTree = "<group>"; };
 		B10000022C00000100000001 /* SessionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionState.swift; sourceTree = "<group>"; };
 		B10000032C00000100000001 /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
+		B10000122C00000100000001 /* FnKeyMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FnKeyMonitor.swift; sourceTree = "<group>"; };
 		B10000042C00000100000001 /* OverlayWindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayWindowManager.swift; sourceTree = "<group>"; };
 		B10000052C00000100000001 /* CanvasPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasPanel.swift; sourceTree = "<group>"; };
 		B10000062C00000100000001 /* ToolbarPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarPanel.swift; sourceTree = "<group>"; };
@@ -106,6 +108,7 @@
 				B10000012C00000100000001 /* ScreenScribbleApp.swift */,
 				B10000022C00000100000001 /* SessionState.swift */,
 				B10000032C00000100000001 /* HotkeyManager.swift */,
+				B10000122C00000100000001 /* FnKeyMonitor.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -279,6 +282,7 @@
 				A10000012C00000100000001 /* ScreenScribbleApp.swift in Sources */,
 				A10000022C00000100000001 /* SessionState.swift in Sources */,
 				A10000032C00000100000001 /* HotkeyManager.swift in Sources */,
+				A10000102C00000100000001 /* FnKeyMonitor.swift in Sources */,
 				A10000042C00000100000001 /* OverlayWindowManager.swift in Sources */,
 				A10000052C00000100000001 /* CanvasPanel.swift in Sources */,
 				A10000062C00000100000001 /* ToolbarPanel.swift in Sources */,

@@ -115,4 +115,29 @@ final class StrokeModelTests: XCTestCase {
         XCTAssertEqual(sharpie1.hotSpot.x, sharpie1.image.size.width * 0.5, accuracy: 0.01)
         XCTAssertEqual(sharpie1.hotSpot.y, sharpie1.image.size.height * 0.5, accuracy: 0.01)
     }
+
+    @MainActor
+    func testFnKeyPassThroughAndDrawModes() {
+        let suiteName = "com.screenscribble.tests.fn.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let state = SessionState(defaults: defaults)
+
+        // Default: Hold Fn to Pass-Through (draw by default)
+        XCTAssertEqual(state.fnKeyMode, .passThrough)
+        XCTAssertFalse(state.effectivePassThrough)
+        state.setFnKeyPressed(true)
+        XCTAssertTrue(state.effectivePassThrough)
+        state.setFnKeyPressed(false)
+        XCTAssertFalse(state.effectivePassThrough)
+
+        // Switched: Hold Fn to Draw (pass-through by default)
+        state.setFnKeyMode(.draw)
+        XCTAssertTrue(state.effectivePassThrough)
+        state.setFnKeyPressed(true)
+        XCTAssertFalse(state.effectivePassThrough)
+        state.setFnKeyPressed(false)
+        XCTAssertTrue(state.effectivePassThrough)
+    }
 }

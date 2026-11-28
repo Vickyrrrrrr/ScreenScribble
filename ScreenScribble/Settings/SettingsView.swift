@@ -82,6 +82,20 @@ private struct GeneralSettingsPane: View {
                     }
                 }
 
+                Picker("Fn Key Action", selection: Binding(
+                    get: { state.fnKeyMode },
+                    set: { state.setFnKeyMode($0) }
+                )) {
+                    ForEach(FnKeyMode.allCases) { mode in
+                        Text("Hold Fn to \(mode.shortTitle)").tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                Text(state.fnKeyMode.descriptionText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
                 Picker("Default Board Backdrop", selection: $state.preferredBoardStyle) {
                     Text("Whiteboard (Light)").tag(BoardMode.whiteboard)
                     Text("Blackboard (Dark)").tag(BoardMode.blackboard)
@@ -243,6 +257,7 @@ private struct ShortcutsSettingsPane: View {
             ShortcutRow(action: "Clear Canvas", keys: "C"),
             ShortcutRow(action: "Undo / Redo", keys: "⌘Z / ⌘⇧Z"),
             ShortcutRow(action: "Toggle Pass-Through", keys: "Tab"),
+            ShortcutRow(action: state.fnKeyMode.title, keys: "Hold Fn"),
             ShortcutRow(action: "Hide Overlay", keys: "Esc")
         ]
     }

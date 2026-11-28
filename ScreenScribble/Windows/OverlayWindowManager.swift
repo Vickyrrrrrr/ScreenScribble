@@ -8,6 +8,7 @@ import SwiftUI
 final class OverlayWindowManager {
     let state: SessionState
     private let hotkeyManager = HotkeyManager()
+    private let fnKeyMonitor = FnKeyMonitor()
 
     private var canvasPanels: [CGDirectDisplayID: (panel: CanvasPanel, view: AnnotationCanvasView)] = [:]
     private var toolbarPanel: ToolbarPanel?
@@ -75,16 +76,21 @@ final class OverlayWindowManager {
         reconcileScreens()
 
         state.isOverlayVisible = true
+        fnKeyMonitor.start(needsGlobalFallback: state.effectivePassThrough) { [weak self] pressed in
+            self?.state.setFnKeyPressed(pressed)
+        }
+
         let mouseScreen = screenContainingCursor() ?? NSScreen.main ?? NSScreen.screens.first
         let cursorLocation = NSEvent.mouseLocation
+        let passThrough = state.effectivePassThrough
 
         for (displayID, entry) in canvasPanels {
-            entry.panel.ignoresMouseEvents = state.isPassThrough
+            entry.panel.ignoresMouseEvents = passThrough
             entry.view.syncBoardMode()
             entry.view.syncVisualConfig()
             entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
 
-            if state.isPassThrough {
+            if passThrough {
                 entry.panel.orderFrontRegardless()
             } else if let mouseScreen, displayID == Self.displayID(for: mouseScreen) {
                 lastActiveDisplayID = displayID
@@ -101,6 +107,8 @@ final class OverlayWindowManager {
     func hideOverlay(suppressAutoClear: Bool = false) {
         guard state.isOverlayVisible else { return }
         state.isOverlayVisible = false
+        fnKeyMonitor.stop()
+        state.isFnKeyPressed = false
         let shouldClear = !suppressAutoClear && state.autoClearOnHide
 
         for entry in canvasPanels.values {
@@ -177,11 +185,17 @@ final class OverlayWindowManager {
 
     private func syncPassThrough() {
         guard state.isOverlayVisible else { return }
+        let passThrough = state.effectivePassThrough
+        fnKeyMonitor.updateFallbackNeeded(passThrough)
+
         let cursorLocation = NSEvent.mouseLocation
         for (displayID, entry) in canvasPanels {
-            entry.panel.ignoresMouseEvents = state.isPassThrough
+            if passThrough {
+                entry.view.finishActiveGestureIfNeeded()
+            }
+            entry.panel.ignoresMouseEvents = passThrough
             entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
-            if !state.isPassThrough, let screen = screenContainingCursor(), displayID == Self.displayID(for: screen) {
+            if !passThrough, let screen = screenContainingCursor(), displayID == Self.displayID(for: screen) {
                 entry.panel.makeKeyAndOrderFront(nil)
             }
         }

@@ -79,14 +79,33 @@ struct ScreenScribbleApp: App {
         ))
 
         Toggle("Pass-Through Mode", isOn: Binding(
-            get: { state.isPassThrough },
+            get: { state.effectivePassThrough },
             set: { newValue in
-                if state.isPassThrough != newValue {
+                if state.fnKeyMode == .draw {
+                    // Switching out of pass-through from menu switches Fn back to Pass-Through mode.
+                    state.setFnKeyMode(newValue ? .draw : .passThrough)
+                } else if state.isPassThrough != newValue {
                     state.togglePassThrough()
                 }
             }
         ))
         .disabled(!state.isOverlayVisible)
+
+        Menu("Fn Key: Hold to \(state.fnKeyMode.shortTitle)") {
+            ForEach(FnKeyMode.allCases) { mode in
+                Button {
+                    state.setFnKeyMode(mode)
+                } label: {
+                    HStack {
+                        Text(mode.title)
+                        if state.fnKeyMode == mode {
+                            Spacer()
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        }
 
         Button("Clear Canvas") {
             state.clearCanvas()

@@ -30,6 +30,7 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 | Clear Canvas | `C` |
 | Undo / Redo | `⌘Z` / `⌘⇧Z` |
 | Toggle Pass-Through Mode | `Tab` |
+| Hold `Fn` to Pass-Through / Draw (configurable in Menu Bar & Settings) | Hold `Fn` |
 | Hide Overlay | `Esc` |
 
 ## Requirements
