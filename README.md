@@ -48,6 +48,32 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 
 ## Installing from GitHub Releases
 
+### Quick Install (Terminal)
+
+Run this command in **Terminal** to download the latest release, install **ScreenScribble.app** into `/Applications`, clear macOS quarantine attributes so Gatekeeper allows first launch, and open the app:
+
+```bash
+(
+  set -euo pipefail
+  TMP=$(mktemp -d)
+  trap 'rm -rf "$TMP"' EXIT
+  URL=$(curl -fsSL https://api.github.com/repos/pyjamacafe/ScreenScribble/releases/latest \
+    | grep -Eo 'https://github\.com/pyjamacafe/ScreenScribble/releases/download/[^"]+\.zip' \
+    | sed -n '1p')
+  curl -fL --progress-bar "$URL" -o "$TMP/ScreenScribble.zip"
+  ditto -x -k "$TMP/ScreenScribble.zip" "$TMP"
+  pkill -x ScreenScribble 2>/dev/null || true
+  rm -rf /Applications/ScreenScribble.app
+  mv "$TMP/ScreenScribble.app" /Applications/
+  xattr -cr /Applications/ScreenScribble.app
+  open /Applications/ScreenScribble.app
+)
+```
+
+> Future updates can be installed directly from the menu bar via the built-in updater.
+
+### Manual Install
+
 1. Download the latest `.dmg` (or `.zip`) from [Releases](https://github.com/pyjamacafe/ScreenScribble/releases).
 2. Drag **ScreenScribble.app** into `/Applications`.
 3. Because prebuilt releases are ad-hoc signed (not Apple-notarized), clear the macOS quarantine attribute so Gatekeeper doesn't block first launch:
@@ -56,11 +82,16 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 xattr -cr /Applications/ScreenScribble.app
 ```
 
-4. **Enable Global Keystrokes (optional, for Show Keystrokes across all apps):**
-   - Open **System Settings → Privacy & Security → Input Monitoring** (or **Accessibility** — either works).
-   - Because ad-hoc signed apps aren't always auto-listed by macOS, click **`+`** at the bottom-left and choose **`/Applications/ScreenScribble.app`** (or click **Reveal App** inside ScreenScribble Settings and drag it into the list).
-   - Toggle **ScreenScribble** **ON**, then click **Restart ScreenScribble** in the menu bar.
-   - *(If macOS has a stale permission entry after updating from an older build, run `tccutil reset ListenEvent com.screenscribble.app` in Terminal and re-add the app.)*
+4. Launch **ScreenScribble** from `/Applications` (or run `open /Applications/ScreenScribble.app`).
+
+### Enable Global Keystrokes (Optional)
+
+Required only if you want **Show Keystrokes** (`⌘⇧K`) to display keystrokes across all apps:
+
+- Open **System Settings → Privacy & Security → Input Monitoring** (or **Accessibility** — either works).
+- Because ad-hoc signed apps aren't always auto-listed by macOS, click **`+`** at the bottom-left and choose **`/Applications/ScreenScribble.app`** (or click **Reveal App** inside ScreenScribble Settings and drag it into the list).
+- Toggle **ScreenScribble** **ON**, then click **Restart ScreenScribble** in the menu bar.
+- *(If macOS has a stale permission entry after updating from an older build, run `tccutil reset ListenEvent com.screenscribble.app` in Terminal and re-add the app.)*
 
 ## Building & Running
 
