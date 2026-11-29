@@ -122,6 +122,8 @@ public:
         }
         if (boardOnly_) {
             board_ = Board::White;
+            width_ = std::min(width_, 1000);
+            height_ = std::min(height_, 640);
         } else {
             const std::string selection = "_NET_WM_CM_S" + std::to_string(screen_);
             if (XGetSelectionOwner(display_, XInternAtom(display_, selection.c_str(), False)) == None) {
@@ -150,12 +152,23 @@ public:
         attrs.colormap = XCreateColormap(display_, root_, visual_, AllocNone);
         attrs.background_pixel = 0;
         attrs.border_pixel = 0;
-        attrs.override_redirect = True;
+        attrs.override_redirect = !boardOnly_;
         attrs.event_mask = ExposureMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask;
+        if (boardOnly_) attrs.event_mask |= StructureNotifyMask;
         window_ = XCreateWindow(display_, root_, 0, 0, width_, height_, 0, depth_, InputOutput, visual_,
                                 CWColormap | CWBackPixel | CWBorderPixel | CWOverrideRedirect | CWEventMask, &attrs);
         XStoreName(display_, window_, "ScreenScribble");
-        XSelectInput(display_, root_, StructureNotifyMask);
+        if (boardOnly_) {
+            char name[] = "screenscribble";
+            char className[] = "ScreenScribble";
+            XClassHint windowClass{name, className};
+            XSetClassHint(display_, window_, &windowClass);
+            wmProtocols_ = XInternAtom(display_, "WM_PROTOCOLS", False);
+            wmDelete_ = XInternAtom(display_, "WM_DELETE_WINDOW", False);
+            XSetWMProtocols(display_, window_, &wmDelete_, 1);
+        } else {
+            XSelectInput(display_, root_, StructureNotifyMask);
+        }
         canvas_ = cairo_xlib_surface_create(display_, window_, visual_, width_, height_);
         resetInk();
         setupHotkey();
@@ -188,6 +201,7 @@ private:
     struct Fade { History::Ink stroke; Clock::time_point until; };
     Display* display_ = nullptr;
     Window root_ = None, window_ = None, previousFocus_ = None;
+    Atom wmProtocols_ = None, wmDelete_ = None;
     int previousRevert_ = RevertToPointerRoot, screen_ = 0, width_ = 0, height_ = 0, depth_ = 0;
     Visual* visual_ = nullptr;
     cairo_surface_t* canvas_ = nullptr;
@@ -265,11 +279,11 @@ private:
     }
 
     void show() {
-        XGetInputFocus(display_, &previousFocus_, &previousRevert_);
+        if (!boardOnly_) XGetInputFocus(display_, &previousFocus_, &previousRevert_);
         visible_ = true;
         XMapRaised(display_, window_);
         updateInput();
-        if (!pass_) XSetInputFocus(display_, window_, RevertToPointerRoot, CurrentTime);
+        if (!boardOnly_ && !pass_) XSetInputFocus(display_, window_, RevertToPointerRoot, CurrentTime);
         dirty_ = full();
         repaint();
     }
@@ -280,7 +294,7 @@ private:
         focusSeen_ = false;
         fading_.clear();
         XUnmapWindow(display_, window_);
-        if (!pass_) restoreFocus();
+        if (!boardOnly_ && !pass_) restoreFocus();
         XFlush(display_);
     }
 
@@ -523,10 +537,12 @@ private:
                 finishGesture();
                 pass_ = !pass_;
                 updateInput();
-                if (pass_) restoreFocus();
-                else {
-                    XGetInputFocus(display_, &previousFocus_, &previousRevert_);
-                    XSetInputFocus(display_, window_, RevertToPointerRoot, CurrentTime);
+                if (!boardOnly_) {
+                    if (pass_) restoreFocus();
+                    else {
+                        XGetInputFocus(display_, &previousFocus_, &previousRevert_);
+                        XSetInputFocus(display_, window_, RevertToPointerRoot, CurrentTime);
+                    }
                 }
                 dirty_ = full();
                 break;
@@ -632,14 +648,21 @@ private:
                     double(event.xexpose.x + event.xexpose.width), double(event.xexpose.y + event.xexpose.height)});
                 break;
             case ConfigureNotify:
-                if (event.xconfigure.window != root_) break;
+                if (event.xconfigure.window != (boardOnly_ ? window_ : root_)) break;
+                if (event.xconfigure.width == width_ && event.xconfigure.height == height_) break;
                 finishGesture();
                 width_ = event.xconfigure.width;
                 height_ = event.xconfigure.height;
-                XResizeWindow(display_, window_, width_, height_);
+                if (!boardOnly_) XResizeWindow(display_, window_, width_, height_);
                 cairo_xlib_surface_set_size(canvas_, width_, height_);
                 resetInk();
                 updateInput();
+                break;
+            case ClientMessage:
+                if (boardOnly_ && event.xclient.window == window_ && event.xclient.format == 32 &&
+                    event.xclient.message_type == wmProtocols_ && Atom(event.xclient.data.l[0]) == wmDelete_) {
+                    activate(Action::Close);
+                }
                 break;
             case ButtonPress: button(event.xbutton); break;
             case ButtonRelease:
