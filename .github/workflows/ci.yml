@@ -21,6 +21,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ScreenScribble/
+            /ScreenScribbleTests/
+            /ScreenScribbleUITests/
+            /ScreenScribble.xcodeproj/
 
       - name: Print macOS & Xcode environment
         run: |
@@ -28,13 +35,38 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Run unit tests
+      - name: Run unit and UI tests
         run: |
           xcodebuild \
             -project ScreenScribble.xcodeproj \
             -scheme ScreenScribble \
             -destination 'platform=macOS,arch=arm64' \
+            -showBuildTimingSummary \
+            -parallel-testing-enabled NO \
+            -resultBundlePath ScreenScribble.xcresult \
             test
+
+      - name: Upload test results and UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenScribble-test-results
+          path: ScreenScribble.xcresult
+          if-no-files-found: ignore
+
+  verify-release:
+    name: Package desktop app on macOS 27
+    runs-on: xcode-27
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /ScreenScribble/
+            /ScreenScribbleTests/
+            /ScreenScribbleUITests/
+            /ScreenScribble.xcodeproj/
 
       - name: Verify Release build
         run: |
@@ -43,6 +75,22 @@ jobs:
             -scheme ScreenScribble \
             -configuration Release \
             -destination 'platform=macOS,arch=arm64' \
+            -showBuildTimingSummary \
+            -derivedDataPath "$RUNNER_TEMP/ScreenScribble" \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_ALLOWED=YES \
             build
+
+      - name: Archive desktop app
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/ScreenScribble/Build/Products/Release/ScreenScribble.app" \
+            ScreenScribble-macOS-arm64.zip
+
+      - name: Upload desktop build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScreenScribble-macOS-arm64
+          path: ScreenScribble-macOS-arm64.zip
+          compression-level: 0
+          if-no-files-found: error

@@ -38,6 +38,17 @@
                ReferencedContainer = "container:ScreenScribble.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "E30000012C00000100000001"
+               BuildableName = "ScreenScribbleUITests.xctest"
+               BlueprintName = "ScreenScribbleUITests"
+               ReferencedContainer = "container:ScreenScribble.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

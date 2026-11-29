@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// First-install Liquid Glass onboarding sheet/window that checks and requests all macOS permissions
-/// once up front (Input Monitoring + Accessibility) with one-click Restart support.
 struct PermissionOnboardingView: View {
     @Bindable var state: SessionState
     @Bindable var keystrokeMonitor: KeystrokeMonitor
@@ -18,19 +16,23 @@ struct PermissionOnboardingView: View {
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Welcome to ScreenScribble")
+                    Text("ScreenScribble")
                         .font(.title2.weight(.semibold))
-                    Text("Grant optional macOS permissions once so global keystrokes and Fn-key switching work across all apps.")
+                    Text("Start annotating with \(state.shortcut(for: .toggleOverlay).displayString).")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            VStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Optional Permissions")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
                 permissionRow(
                     title: "Input Monitoring",
-                    subtitle: "Enables KeyCastr-style Show Keystrokes across all apps (password fields are automatically excluded).",
+                    subtitle: "Show keystrokes across apps. Password fields are excluded.",
                     granted: keystrokeMonitor.hasInputMonitoring,
                     buttonTitle: "Open…"
                 ) {
@@ -39,7 +41,7 @@ struct PermissionOnboardingView: View {
 
                 permissionRow(
                     title: "Accessibility",
-                    subtitle: "Enables zero-CPU global Fn-key pass-through/draw detection and backup keystroke capture.",
+                    subtitle: "Use the Fn key to switch modes across apps.",
                     granted: keystrokeMonitor.hasAccessibility,
                     buttonTitle: "Open…"
                 ) {
@@ -47,29 +49,10 @@ struct PermissionOnboardingView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: "info.circle")
-                        .foregroundStyle(.secondary)
-                    Text("Not seeing ScreenScribble in System Settings?")
-                        .font(.caption.weight(.semibold))
-                }
-                Text("Ad-hoc signed builds aren't always auto-listed by macOS. Click **+** in **Input Monitoring** (or **Accessibility**) and choose **/Applications/ScreenScribble.app**, or click **Reveal App** and drag it into the list — then toggle it ON and click **Restart App**.")
-                    .font(.caption)
+            if !keystrokeMonitor.hasInputMonitoring || !keystrokeMonitor.hasAccessibility {
+                Text("Add ScreenScribble in System Settings, then restart the app.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 8) {
-                    Text("Stale entry after an update?")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    Button("Copy TCC Reset Command") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("tccutil reset ListenEvent com.screenscribble.app", forType: .string)
-                    }
-                    .buttonStyle(.link)
-                    .font(.caption2)
-                }
             }
 
             Divider()
@@ -88,7 +71,7 @@ struct PermissionOnboardingView: View {
 
                 Spacer()
 
-                Button(keystrokeMonitor.hasPermission ? "Done" : "Skip for Now") {
+                Button("Continue") {
                     state.hasCompletedOnboarding = true
                     onDismiss()
                 }
@@ -97,13 +80,14 @@ struct PermissionOnboardingView: View {
         }
         .padding(22)
         .frame(width: 490)
-        .onAppear {
-            // Trigger native macOS TCC registration/prompts for all permissions at once on first install.
-            keystrokeMonitor.requestPermissions()
-        }
         .task {
-            while !Task.isCancelled && !(keystrokeMonitor.hasInputMonitoring && keystrokeMonitor.hasAccessibility) {
-                try? await Task.sleep(for: .seconds(1.2))
+            keystrokeMonitor.refreshPermissionStatus()
+            while !keystrokeMonitor.hasInputMonitoring || !keystrokeMonitor.hasAccessibility {
+                do {
+                    try await Task.sleep(for: .seconds(1.2))
+                } catch {
+                    return
+                }
                 keystrokeMonitor.refreshPermissionStatus()
             }
         }
@@ -146,7 +130,6 @@ struct PermissionOnboardingView: View {
     }
 }
 
-/// Manages presenting the one-time first-install permissions window cleanly for an LSUIElement menu bar app.
 @MainActor
 final class PermissionOnboardingWindowController {
     private var window: NSWindow?

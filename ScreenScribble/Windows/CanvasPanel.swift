@@ -14,6 +14,7 @@ final class CanvasPanel: NSPanel {
         )
 
         // Sit above regular & full-screen app windows, just below menu bar (.statusBar) and ToolbarPanel.
+        title = "Annotation Canvas"
         level = .mainMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         isOpaque = false

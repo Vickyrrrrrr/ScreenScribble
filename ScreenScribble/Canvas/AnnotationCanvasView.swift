@@ -15,6 +15,12 @@ final class AnnotationCanvasView: NSView {
         case clearAll([CommittedStroke])
     }
 
+    private enum ActiveGesture {
+        case pen(color: CGColor, width: CGFloat)
+        case sharpie(color: CGColor, fadeDuration: TimeInterval?)
+        case erase
+    }
+
     private let state: SessionState
 
     // Core Animation stack
@@ -33,9 +39,7 @@ final class AnnotationCanvasView: NSView {
 
     // Active drag state
     private var strokeBuilder = IncrementalStrokeBuilder()
-    private var isDrawingPen: Bool = false
-    private var isDrawingSharpie: Bool = false
-    private var isErasing: Bool = false
+    private var activeGesture: ActiveGesture?
     private var lastEraserPoint: CGPoint?
     private var pendingErasedBatch: [(stroke: CommittedStroke, index: Int)] = []
 
@@ -172,11 +176,7 @@ final class AnnotationCanvasView: NSView {
     }
 
     func prepareForHide(autoClear: Bool) {
-        isDrawingPen = false
-        isDrawingSharpie = false
-        isErasing = false
-        lastEraserPoint = nil
-        pendingErasedBatch.removeAll()
+        finishActiveGestureIfNeeded()
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -196,12 +196,13 @@ final class AnnotationCanvasView: NSView {
     // MARK: - Clear / Undo / Redo
 
     func clearAll(recordUndo: Bool = true) {
+        if !recordUndo {
+            undoStack.removeAll()
+            redoStack.removeAll()
+        }
         guard !strokes.isEmpty || !fadingSharpies.isEmpty else { return }
         if recordUndo && !strokes.isEmpty {
             undoStack.append(.clearAll(strokes))
-            redoStack.removeAll()
-        } else if !recordUndo {
-            undoStack.removeAll()
             redoStack.removeAll()
         }
 
@@ -230,7 +231,8 @@ final class AnnotationCanvasView: NSView {
                 strokes.remove(at: idx)
             }
         case .eraseStrokes(let items):
-            for item in items.sorted(by: { $0.index < $1.index }) {
+            // Each index is relative to the removals that already happened.
+            for item in items.reversed() {
                 let insertIdx = min(item.index, strokes.count)
                 strokes.insert(item.stroke, at: insertIdx)
                 committedStrokesLayer.insertSublayer(item.stroke.layer, at: UInt32(insertIdx))
@@ -284,16 +286,18 @@ final class AnnotationCanvasView: NSView {
 
     /// Commits any in-flight Pen/Sharpie/Eraser gesture cleanly when entering pass-through (e.g., releasing Fn).
     func finishActiveGestureIfNeeded() {
+        guard let activeGesture else { return }
+        self.activeGesture = nil
         let scale = window?.backingScaleFactor ?? 2.0
 
-        if isDrawingPen {
-            isDrawingPen = false
+        switch activeGesture {
+        case .pen(let color, let width):
             strokeBuilder.finish()
             let committed = CommittedStroke(
                 kind: .pen,
                 points: strokeBuilder.points,
-                lineWidth: state.penWidth.points,
-                color: state.penColor.cgColor,
+                lineWidth: width,
+                color: color,
                 contentsScale: scale
             )
             CATransaction.begin()
@@ -305,38 +309,33 @@ final class AnnotationCanvasView: NSView {
             undoStack.append(.addStroke(committed))
             redoStack.removeAll()
             onHistoryStateChanged?()
-        } else if isDrawingSharpie {
-            isDrawingSharpie = false
+        case .sharpie(let color, let fadeDuration):
             strokeBuilder.finish()
             let committed = CommittedStroke(
                 kind: .sharpie,
                 points: strokeBuilder.points,
                 lineWidth: SharpieStrokeLayer.baseLineWidth,
-                color: state.sharpieColor.cgColor,
+                color: color,
                 contentsScale: scale
             )
-            if state.sharpiePersistent {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            activeSharpieLayer.setPath(nil)
+            if let fadeDuration {
+                fadingSharpies.append(committed)
+                fadingSharpiesLayer.addSublayer(committed.layer)
+                CATransaction.commit()
+                animateAndExpireFadingSharpie(committed, duration: fadeDuration)
+            } else {
                 strokes.append(committed)
                 committedStrokesLayer.addSublayer(committed.layer)
-                activeSharpieLayer.setPath(nil)
                 CATransaction.commit()
                 undoStack.append(.addStroke(committed))
                 redoStack.removeAll()
-                onHistoryStateChanged?()
-            } else {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                fadingSharpies.append(committed)
-                fadingSharpiesLayer.addSublayer(committed.layer)
-                activeSharpieLayer.setPath(nil)
-                CATransaction.commit()
-                animateAndExpireFadingSharpie(committed, duration: state.sharpieFadeDuration)
-                onHistoryStateChanged?()
             }
-        } else if isErasing {
-            isErasing = false
+            onHistoryStateChanged?()
+
+        case .erase:
             lastEraserPoint = nil
             if !pendingErasedBatch.isEmpty {
                 undoStack.append(.eraseStrokes(pendingErasedBatch))
@@ -348,28 +347,32 @@ final class AnnotationCanvasView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        finishActiveGestureIfNeeded()
         let pt = convert(event.locationInWindow, from: nil)
         let scale = window?.backingScaleFactor ?? 2.0
 
         switch state.activeTool {
         case .pen:
-            isDrawingPen = true
+            let color = state.penColor.cgColor
+            let width = state.penWidth.points
+            activeGesture = .pen(color: color, width: width)
             strokeBuilder.begin(at: pt)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             activePenLayer.contentsScale = scale
-            activePenLayer.strokeColor = state.penColor.cgColor
-            activePenLayer.lineWidth = state.penWidth.points
+            activePenLayer.strokeColor = color
+            activePenLayer.lineWidth = width
             activePenLayer.path = strokeBuilder.path
             CATransaction.commit()
 
         case .sharpie:
-            isDrawingSharpie = true
+            let color = state.sharpieColor.cgColor
+            activeGesture = .sharpie(color: color, fadeDuration: state.sharpiePersistent ? nil : state.sharpieFadeDuration)
             strokeBuilder.begin(at: pt)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             activeSharpieLayer.configure(
-                color: state.sharpieColor.cgColor,
+                color: color,
                 lineWidth: SharpieStrokeLayer.baseLineWidth,
                 contentsScale: scale
             )
@@ -377,9 +380,8 @@ final class AnnotationCanvasView: NSView {
             CATransaction.commit()
 
         case .eraser:
-            isErasing = true
+            activeGesture = .erase
             lastEraserPoint = pt
-            pendingErasedBatch.removeAll(keepingCapacity: true)
             eraseStrokes(from: pt, to: pt)
 
         case .focus:
@@ -389,9 +391,8 @@ final class AnnotationCanvasView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         let pt = convert(event.locationInWindow, from: nil)
-        switch state.activeTool {
+        switch activeGesture {
         case .pen:
-            guard isDrawingPen else { return }
             if strokeBuilder.append(pt) {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
@@ -400,7 +401,6 @@ final class AnnotationCanvasView: NSView {
             }
 
         case .sharpie:
-            guard isDrawingSharpie else { return }
             if strokeBuilder.append(pt) {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
@@ -408,95 +408,18 @@ final class AnnotationCanvasView: NSView {
                 CATransaction.commit()
             }
 
-        case .eraser:
-            guard isErasing else { return }
+        case .erase:
             let start = lastEraserPoint ?? pt
             eraseStrokes(from: start, to: pt)
             lastEraserPoint = pt
 
-        case .focus:
-            updateFocus(at: pt)
+        case nil:
+            if state.activeTool == .focus { updateFocus(at: pt) }
         }
     }
 
     override func mouseUp(with event: NSEvent) {
-        let scale = window?.backingScaleFactor ?? 2.0
-
-        switch state.activeTool {
-        case .pen:
-            guard isDrawingPen else { return }
-            isDrawingPen = false
-            strokeBuilder.finish()
-
-            let committed = CommittedStroke(
-                kind: .pen,
-                points: strokeBuilder.points,
-                lineWidth: state.penWidth.points,
-                color: state.penColor.cgColor,
-                contentsScale: scale
-            )
-
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            strokes.append(committed)
-            committedStrokesLayer.addSublayer(committed.layer)
-            activePenLayer.path = nil
-            CATransaction.commit()
-
-            undoStack.append(.addStroke(committed))
-            redoStack.removeAll()
-            onHistoryStateChanged?()
-
-        case .sharpie:
-            guard isDrawingSharpie else { return }
-            isDrawingSharpie = false
-            strokeBuilder.finish()
-
-            let committed = CommittedStroke(
-                kind: .sharpie,
-                points: strokeBuilder.points,
-                lineWidth: SharpieStrokeLayer.baseLineWidth,
-                color: state.sharpieColor.cgColor,
-                contentsScale: scale
-            )
-
-            if state.sharpiePersistent {
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                strokes.append(committed)
-                committedStrokesLayer.addSublayer(committed.layer)
-                activeSharpieLayer.setPath(nil)
-                CATransaction.commit()
-
-                undoStack.append(.addStroke(committed))
-                redoStack.removeAll()
-                onHistoryStateChanged?()
-            } else {
-                // Pure GPU Core Animation fade (0% CPU, no timer/displayLink loop)
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                fadingSharpies.append(committed)
-                fadingSharpiesLayer.addSublayer(committed.layer)
-                activeSharpieLayer.setPath(nil)
-                CATransaction.commit()
-
-                animateAndExpireFadingSharpie(committed, duration: state.sharpieFadeDuration)
-                onHistoryStateChanged?()
-            }
-
-        case .eraser:
-            isErasing = false
-            lastEraserPoint = nil
-            if !pendingErasedBatch.isEmpty {
-                undoStack.append(.eraseStrokes(pendingErasedBatch))
-                redoStack.removeAll()
-                pendingErasedBatch.removeAll(keepingCapacity: true)
-                onHistoryStateChanged?()
-            }
-
-        case .focus:
-            break
-        }
+        finishActiveGestureIfNeeded()
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -623,10 +546,16 @@ final class AnnotationCanvasView: NSView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for idx in hitIndices.reversed() {
-            let removed = strokes.remove(at: idx)
-            removed.layer.removeFromSuperlayer()
-            pendingErasedBatch.append((stroke: removed, index: idx))
+        if !hitIndices.isEmpty {
+            var removedIDs = Set<UUID>()
+            removedIDs.reserveCapacity(hitIndices.count)
+            for idx in hitIndices.reversed() {
+                let stroke = strokes[idx]
+                stroke.layer.removeFromSuperlayer()
+                pendingErasedBatch.append((stroke: stroke, index: idx))
+                removedIDs.insert(stroke.id)
+            }
+            strokes.removeAll { removedIDs.contains($0.id) }
         }
         for idx in fadingHitIndices.reversed() {
             let removed = fadingSharpies.remove(at: idx)

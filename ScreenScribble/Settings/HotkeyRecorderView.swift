@@ -2,12 +2,11 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Lightweight native shortcut capture pill supporting both modifier combos (e.g. ⌘⇧A, ⌘,)
-/// and single-key canvas shortcuts (e.g. P, S, E, F, W, T, C, Tab, ⌫).
 struct HotkeyRecorderView: View {
     @Binding var shortcut: KeyShortcut
-    var defaultShortcut: KeyShortcut = .defaultToggle
-    var requiresModifier: Bool = true
+    let defaultShortcut: KeyShortcut
+    let requiresModifier: Bool
+    let title: String
 
     @State private var isRecording: Bool = false
     @State private var monitor: Any?
@@ -33,6 +32,8 @@ struct HotkeyRecorderView: View {
                     )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Record \(title)")
+            .accessibilityValue(shortcut.displayString)
 
             if shortcut != defaultShortcut {
                 Button {
@@ -44,6 +45,7 @@ struct HotkeyRecorderView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Reset \(title)")
                 .help("Reset to default (\(defaultShortcut.displayString))")
             }
         }

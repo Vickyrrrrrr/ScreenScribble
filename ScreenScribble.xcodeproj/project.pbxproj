@@ -35,10 +35,18 @@
 		A20000032C00000100000001 /* FocusGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000032C00000100000001 /* FocusGeometryTests.swift */; };
 		A20000042C00000100000001 /* UpdateManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000042C00000100000001 /* UpdateManagerTests.swift */; };
 		A20000052C00000100000001 /* KeystrokeAndDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000052C00000100000001 /* KeystrokeAndDisplayTests.swift */; };
+		A30000012C00000100000001 /* AnnotationWorkflowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000012C00000100000001 /* AnnotationWorkflowTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		C10000012C00000100000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D00000012C00000100000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E10000012C00000100000001;
+			remoteInfo = ScreenScribble;
+		};
+		C30000012C00000100000001 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = D00000012C00000100000001 /* Project object */;
 			proxyType = 1;
@@ -80,6 +88,8 @@
 		B20000052C00000100000001 /* KeystrokeAndDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokeAndDisplayTests.swift; sourceTree = "<group>"; };
 		P10000012C00000100000001 /* ScreenScribble.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ScreenScribble.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		P20000012C00000100000001 /* ScreenScribbleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ScreenScribbleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B30000012C00000100000001 /* AnnotationWorkflowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationWorkflowTests.swift; sourceTree = "<group>"; };
+		P30000012C00000100000001 /* ScreenScribbleUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ScreenScribbleUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -97,6 +107,12 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F30000012C00000100000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -105,6 +121,7 @@
 			children = (
 				G10000012C00000100000001 /* ScreenScribble */,
 				G20000012C00000100000001 /* ScreenScribbleTests */,
+				G40000012C00000100000001 /* ScreenScribbleUITests */,
 				G30000012C00000100000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -214,8 +231,17 @@
 			children = (
 				P10000012C00000100000001 /* ScreenScribble.app */,
 				P20000012C00000100000001 /* ScreenScribbleTests.xctest */,
+				P30000012C00000100000001 /* ScreenScribbleUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		G40000012C00000100000001 /* ScreenScribbleUITests */ = {
+			isa = PBXGroup;
+			children = (
+				B30000012C00000100000001 /* AnnotationWorkflowTests.swift */,
+			);
+			path = ScreenScribbleUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -256,6 +282,22 @@
 			productReference = P20000012C00000100000001 /* ScreenScribbleTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		E30000012C00000100000001 /* ScreenScribbleUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L30000012C00000100000001 /* Build configuration list for PBXNativeTarget "ScreenScribbleUITests" */;
+			buildPhases = (
+				S30000012C00000100000001 /* Sources */,
+				F30000012C00000100000001 /* Frameworks */,
+			);
+			buildRules = ();
+			dependencies = (
+				T30000012C00000100000001 /* PBXTargetDependency */,
+			);
+			name = ScreenScribbleUITests;
+			productName = ScreenScribbleUITests;
+			productReference = P30000012C00000100000001 /* ScreenScribbleUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -270,6 +312,10 @@
 						CreatedOnToolsVersion = 27.2;
 					};
 					E20000012C00000100000001 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = E10000012C00000100000001;
+					};
+					E30000012C00000100000001 = {
 						CreatedOnToolsVersion = 27.2;
 						TestTargetID = E10000012C00000100000001;
 					};
@@ -290,6 +336,7 @@
 			targets = (
 				E10000012C00000100000001 /* ScreenScribble */,
 				E20000012C00000100000001 /* ScreenScribbleTests */,
+				E30000012C00000100000001 /* ScreenScribbleUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -354,6 +401,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		S30000012C00000100000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A30000012C00000100000001 /* AnnotationWorkflowTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -361,6 +416,11 @@
 			isa = PBXTargetDependency;
 			target = E10000012C00000100000001 /* ScreenScribble */;
 			targetProxy = C10000012C00000100000001 /* PBXContainerItemProxy */;
+		};
+		T30000012C00000100000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E10000012C00000100000001 /* ScreenScribble */;
+			targetProxy = C30000012C00000100000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -484,6 +544,30 @@
 			};
 			name = Release;
 		};
+		X30000012C00000100000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.screenscribble.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = ScreenScribble;
+			};
+			name = Debug;
+		};
+		X30000022C00000100000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.screenscribble.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = ScreenScribble;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -510,6 +594,15 @@
 			buildConfigurations = (
 				X20000012C00000100000001 /* Debug */,
 				X20000022C00000100000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		L30000012C00000100000001 /* Build configuration list for PBXNativeTarget "ScreenScribbleUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				X30000012C00000100000001 /* Debug */,
+				X30000022C00000100000001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

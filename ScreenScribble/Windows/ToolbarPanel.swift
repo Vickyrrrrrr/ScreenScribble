@@ -9,12 +9,13 @@ final class ToolbarPanel: NSPanel {
 
     init(state: SessionState) {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 64),
+            contentRect: NSRect(x: 0, y: 0, width: 510, height: 60),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
 
+        title = "Annotation Toolbar"
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isOpaque = false
@@ -56,12 +57,16 @@ final class ToolbarPanel: NSPanel {
         guard abs(frame.width - targetWidth) > 0.5 || abs(frame.height - targetHeight) > 0.5 else { return }
 
         if hasPositionedInitially {
-            let midX = frame.midX
-            let minY = frame.minY
+            var x = frame.midX - targetWidth * 0.5
+            var y = frame.minY
+            if let visible = screen?.visibleFrame {
+                x = min(max(x, visible.minX), max(visible.minX, visible.maxX - targetWidth))
+                y = min(max(y, visible.minY), max(visible.minY, visible.maxY - targetHeight))
+            }
             setFrame(
                 NSRect(
-                    x: round(midX - targetWidth * 0.5),
-                    y: round(minY),
+                    x: round(x),
+                    y: round(y),
                     width: targetWidth,
                     height: targetHeight
                 ),

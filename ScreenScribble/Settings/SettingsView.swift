@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Native macOS 27 Liquid Glass Settings / Preferences window with tabs on top.
-/// Unloaded completely when closed so idle memory and CPU remain minimal.
 struct SettingsView: View {
     @Bindable var state: SessionState
     @Bindable var updateManager: UpdateManager
@@ -13,54 +11,61 @@ struct SettingsView: View {
                 GeneralSettingsPane(state: state, updateManager: updateManager)
             }
 
-            Tab("Tools & Board", systemImage: "paintbrush.pointed") {
+            Tab("Tools", systemImage: "paintbrush.pointed") {
                 ToolsSettingsPane(state: state)
             }
 
             Tab("Keystrokes", systemImage: "command.square") {
-                KeystrokesSettingsPane(state: state, keystrokeMonitor: keystrokeMonitor)
+                KeystrokesSettingsPane(state: state, monitor: keystrokeMonitor)
             }
 
             Tab("Shortcuts", systemImage: "keyboard") {
                 ShortcutsSettingsPane(state: state)
             }
         }
-        .frame(width: 550, height: 570)
+        .frame(width: 560, height: 560)
     }
 }
-
-// MARK: - General Pane
 
 private struct GeneralSettingsPane: View {
     @Bindable var state: SessionState
     @Bindable var updateManager: UpdateManager
-    @State private var launchAtLogin: Bool = false
+    @State private var launchAtLogin = false
 
     var body: some View {
         Form {
-            Section("Activation") {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Global Toggle Shortcut")
-                        Text("Show or hide the annotation overlay from any app or Space.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            Section("Startup") {
+                Toggle("Launch at Login", isOn: Binding(
+                    get: { launchAtLogin },
+                    set: {
+                        state.launchAtLogin = $0
+                        launchAtLogin = state.launchAtLogin
                     }
-                    Spacer()
-                    HotkeyRecorderView(shortcut: $state.globalHotkey)
-                }
+                ))
+            }
 
-                Toggle(isOn: $launchAtLogin) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Launch at Login")
-                        Text("Keep ScreenScribble ready in the menu bar when you sign in.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            Section("Annotation") {
+                Toggle("Show Floating Toolbar", isOn: Binding(
+                    get: { state.isToolbarVisible },
+                    set: { state.setToolbarVisible($0) }
+                ))
+                Toggle("Clear Drawings on Hide", isOn: $state.autoClearOnHide)
+
+                Picker("Hold Fn To", selection: Binding(
+                    get: { state.fnKeyMode },
+                    set: { state.setFnKeyMode($0) }
+                )) {
+                    ForEach(FnKeyMode.allCases) { mode in
+                        Text(mode.shortTitle).tag(mode)
                     }
                 }
-                .onChange(of: launchAtLogin) { _, newValue in
-                    state.launchAtLogin = newValue
+                .pickerStyle(.segmented)
+
+                Picker("Default Board", selection: $state.preferredBoardStyle) {
+                    Text("Whiteboard").tag(BoardMode.whiteboard)
+                    Text("Blackboard").tag(BoardMode.blackboard)
                 }
+                .pickerStyle(.segmented)
             }
 
             Section("Displays") {
@@ -69,7 +74,7 @@ private struct GeneralSettingsPane: View {
                         get: { state.isDisplayEnabled(display.id) },
                         set: { state.setDisplayEnabled($0, for: display.id) }
                     )) {
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 2) {
                             Text(display.name)
                             Text(display.subtitle)
                                 .font(.caption)
@@ -77,96 +82,16 @@ private struct GeneralSettingsPane: View {
                         }
                     }
                 }
-
-                Text("Unchecked displays are completely excluded — no overlay is created and clicks work normally.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Canvas & Toolbar") {
-                Toggle(isOn: $state.autoClearOnHide) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Auto-Clear on Hide")
-                        Text(
-                            state.autoClearOnHide
-                                ? "Drawings clear automatically whenever the overlay is hidden."
-                                : "Drawings are retained across hide/show until you click Clear."
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-
-                Toggle(isOn: Binding(
-                    get: { state.isToolbarVisible },
-                    set: { state.setToolbarVisible($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Show Floating Toolbar")
-                        Text("Off by default on activation. Toggle anytime with \(state.shortcut(for: .toggleToolbar).displayString) or the menu bar.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Picker("Fn Key Action", selection: Binding(
-                    get: { state.fnKeyMode },
-                    set: { state.setFnKeyMode($0) }
-                )) {
-                    ForEach(FnKeyMode.allCases) { mode in
-                        Text("Hold Fn to \(mode.shortTitle)").tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-
-                Text(state.fnKeyMode.descriptionText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Picker("Default Board Backdrop", selection: $state.preferredBoardStyle) {
-                    Text("Whiteboard (Light)").tag(BoardMode.whiteboard)
-                    Text("Blackboard (Dark)").tag(BoardMode.blackboard)
-                }
-                .pickerStyle(.segmented)
             }
 
             Section("Updates") {
-                Toggle("Check for Updates Automatically", isOn: $updateManager.checkAutomatically)
-
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Current Version: v\(updateManager.currentVersionString) (build \(updateManager.currentBuildString))")
-                        updateStatusLabel
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-
-                    if updateManager.isBusy {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-
-                    if let release = updateManager.availableRelease {
-                        Button("View") {
-                            updateManager.openReleasesPage()
-                        }
-                        .buttonStyle(.bordered)
-
-                        Button("Install \(release.tagName)") {
-                            Task {
-                                await updateManager.installAndRelaunch(release)
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(updateManager.isBusy)
-                    } else {
-                        Button(updateManager.isInstalling ? "Installing…" : (updateManager.isChecking ? "Checking…" : "Check Now")) {
-                            Task {
-                                await updateManager.checkForUpdates(userInitiated: true)
-                            }
-                        }
-                        .disabled(updateManager.isBusy)
+                Toggle("Check Automatically", isOn: $updateManager.checkAutomatically)
+                LabeledContent {
+                    updateActions
+                } label: {
+                    Text("Version \(updateManager.currentVersionString) (\(updateManager.currentBuildString))")
+                    if let updateStatus {
+                        Text(updateStatus)
                     }
                 }
             }
@@ -178,31 +103,40 @@ private struct GeneralSettingsPane: View {
         }
     }
 
-    @ViewBuilder
-    private var updateStatusLabel: some View {
+    private var updateStatus: String? {
         switch updateManager.status {
-        case .idle:
-            Text("Checks GitHub Releases on launch (at most once every 24 hours).")
-        case .checking:
-            Text("Checking GitHub Releases…")
-        case .upToDate(let version):
-            Text("You're up to date (v\(version)).")
-        case .justUpdated(let version):
-            Text("Successfully updated to v\(version).")
-                .foregroundStyle(.green)
-        case .updateAvailable(let release):
-            Text("New release \(release.tagName) is ready to install.")
-                .foregroundStyle(.green)
-        case .installing(let step):
-            Text(step)
-        case .failed(let message):
-            Text(message)
-                .foregroundStyle(.orange)
+        case .idle: nil
+        case .checking: "Checking…"
+        case .upToDate: "Up to date"
+        case .justUpdated: "Update installed"
+        case .updateAvailable: "Update available"
+        case .installing(let step): step
+        case .failed(let message): message
+        }
+    }
+
+    private var updateActions: some View {
+        HStack(spacing: 8) {
+            if updateManager.isBusy {
+                ProgressView().controlSize(.small)
+            }
+
+            if let release = updateManager.availableRelease {
+                Button("Release Notes") { updateManager.openReleasesPage() }
+                Button("Install \(release.tagName)") {
+                    Task { await updateManager.installAndRelaunch(release) }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(updateManager.isBusy)
+            } else {
+                Button("Check Now") {
+                    Task { await updateManager.checkForUpdates(userInitiated: true) }
+                }
+                .disabled(updateManager.isBusy)
+            }
         }
     }
 }
-
-// MARK: - Tools & Board Pane
 
 private struct ToolsSettingsPane: View {
     @Bindable var state: SessionState
@@ -210,207 +144,85 @@ private struct ToolsSettingsPane: View {
     var body: some View {
         Form {
             Section("Pen") {
-                HStack {
-                    Text("Default Color")
-                    Spacer()
-                    HStack(spacing: 8) {
-                        ForEach(PenColor.allCases) { color in
-                            Button {
-                                state.penColor = color
-                            } label: {
-                                Circle()
-                                    .fill(color.swiftUIColor)
-                                    .frame(width: 20, height: 20)
-                                    .overlay {
-                                        Circle()
-                                            .strokeBorder(
-                                                state.penColor == color ? Color.primary : Color.primary.opacity(0.22),
-                                                lineWidth: state.penColor == color ? 2.2 : 0.75
-                                            )
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .help(color.title)
-                        }
-                    }
+                LabeledContent("Color") {
+                    InkPalette(selection: $state.penColor, title: \.title, color: \.swiftUIColor)
                 }
 
-                Picker("Stroke Width", selection: $state.penWidth) {
+                Picker("Width", selection: $state.penWidth) {
                     ForEach(PenWidth.allCases) { width in
                         Text(width.title).tag(width)
                     }
                 }
                 .pickerStyle(.segmented)
 
-                HStack {
-                    Text("Preview")
-                        .foregroundStyle(.secondary)
-                    Spacer()
+                LabeledContent("Preview") {
                     Capsule()
                         .fill(state.penColor.swiftUIColor)
-                        .frame(width: 140, height: state.penWidth.points)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .glassEffect(.regular, in: Capsule())
+                        .frame(width: 100, height: state.penWidth.points)
+                        .frame(height: 24)
+                        .accessibilityHidden(true)
                 }
             }
 
             Section("Sharpie") {
-                Picker("Stroke Persistence", selection: $state.sharpiePersistent) {
+                LabeledContent("Color") {
+                    InkPalette(selection: $state.sharpieColor, title: \.title, color: \.swiftUIColor)
+                }
+
+                Picker("Behavior", selection: $state.sharpiePersistent) {
                     Text("Persistent").tag(true)
-                    Text("Auto-Fade Timeout").tag(false)
+                    Text("Auto-Fade").tag(false)
                 }
                 .pickerStyle(.segmented)
 
-                Text(
-                    state.sharpiePersistent
-                        ? "Sharpie strokes remain on screen and can be selectively removed with the Eraser."
-                        : "Sharpie strokes smoothly fade away after the timeout below."
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                Picker("Glow Color", selection: $state.sharpieColor) {
-                    ForEach(SharpieColor.allCases) { color in
-                        Label(color.title, systemImage: "circle.fill")
-                            .tint(color.swiftUIColor)
-                            .tag(color)
-                    }
-                }
-
                 if !state.sharpiePersistent {
-                    HStack {
-                        Text("Fade Timeout")
-                        Slider(value: $state.sharpieFadeDuration, in: 0.4...3.0, step: 0.1)
-                        Text("\(state.sharpieFadeDuration, specifier: "%.1f")s")
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, alignment: .trailing)
+                    SettingsSlider("Fade After", value: $state.sharpieFadeDuration, in: 0.4...3.0, step: 0.1) {
+                        Text("\(state.sharpieFadeDuration, specifier: "%.1f") s")
                     }
                 }
             }
 
-            Section("Focus Spotlight") {
-                HStack {
-                    Text("Circle Radius")
-                    Slider(
-                        value: Binding(
-                            get: { Double(state.focusRadius) },
-                            set: { state.focusRadius = CGFloat($0) }
-                        ),
-                        in: Double(SessionState.focusRadiusRange.lowerBound)...Double(SessionState.focusRadiusRange.upperBound),
-                        step: 5
-                    )
+            Section("Focus") {
+                SettingsSlider("Radius", value: $state.focusRadius, in: SessionState.focusRadiusRange, step: 5) {
                     Text("\(Int(state.focusRadius)) pt")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 52, alignment: .trailing)
                 }
 
-                HStack {
-                    Text("Dim Outside")
-                    Slider(value: $state.focusDimOpacity, in: 0.25...0.85, step: 0.05)
-                    Text("\(Int(state.focusDimOpacity * 100))%")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
+                SettingsSlider("Dimming", value: $state.focusDimOpacity, in: 0.25...0.85, step: 0.05) {
+                    Text(state.focusDimOpacity, format: .percent.precision(.fractionLength(0)))
                 }
-
-                Text("Borderless soft spotlight. Scroll or press [ / ] while Focus is active to resize live.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
     }
 }
 
-// MARK: - Keystrokes Pane
-
 private struct KeystrokesSettingsPane: View {
     @Bindable var state: SessionState
-    @Bindable var keystrokeMonitor: KeystrokeMonitor
-
-    private let previewTokens = ["⌘⇧P", "g", "↩"]
+    @Bindable var monitor: KeystrokeMonitor
 
     var body: some View {
         Form {
             Section("Keystroke Display") {
-                Toggle(isOn: $state.showKeystrokes) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Show Keystrokes on Screen")
-                        Text("Works independently of the drawing overlay. Toggle globally with \(state.shortcut(for: .toggleKeystrokes).displayString).")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Toggle("Show Keystrokes", isOn: $state.showKeystrokes)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Global Keystroke Permission")
-                            Text(
-                                keystrokeMonitor.hasPermission
-                                    ? "Granted — displaying keystrokes across all apps even when annotations are off. Password fields are automatically excluded."
-                                    : "Enable ScreenScribble in Input Monitoring OR Accessibility to display keystrokes while using other apps. If it isn't listed, click Reveal App and drag ScreenScribble.app into the list (or use +)."
-                            )
-                            .font(.caption)
-                            .foregroundStyle(keystrokeMonitor.hasPermission ? Color.green : Color.orange)
-                        }
-                        Spacer()
-                        if keystrokeMonitor.hasPermission {
-                            Image(systemName: "checkmark.seal.fill")
-                                .foregroundStyle(.green)
-                        }
-                    }
+                LabeledContent("Global Capture", value: monitor.hasPermission ? "Allowed" : "Permission required")
 
-                    if !keystrokeMonitor.hasPermission {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("1. Open **Input Monitoring…** (or **Accessibility…** — either works).\n2. Because releases are ad-hoc signed, macOS may not auto-list the app: click **+** at the bottom-left and pick **/Applications/ScreenScribble.app** (or click **Reveal App** and drag it in).\n3. Toggle **ScreenScribble** ON, then click **Restart App**.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                if !monitor.hasPermission {
+                    Text("Add ScreenScribble in Input Monitoring or Accessibility, then restart the app.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
 
-                            HStack(spacing: 8) {
-                                Button("Input Monitoring…") {
-                                    keystrokeMonitor.openInputMonitoringSettings()
-                                }
-                                .buttonStyle(.borderedProminent)
-
-                                Button("Accessibility…") {
-                                    keystrokeMonitor.openAccessibilitySettings()
-                                }
-                                .buttonStyle(.bordered)
-
-                                Button("Reveal App") {
-                                    keystrokeMonitor.revealAppInFinder()
-                                }
-                                .buttonStyle(.bordered)
-
-                                Button("Restart App") {
-                                    AppRelauncher.relaunch()
-                                }
-                                .buttonStyle(.bordered)
-                            }
-
-                            HStack(spacing: 6) {
-                                Text("Still won't toggle after an update?")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                Button("Copy Terminal Reset Command") {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString("tccutil reset ListenEvent com.screenscribble.app", forType: .string)
-                                }
-                                .buttonStyle(.link)
-                                .font(.caption2)
-                            }
-                        }
+                    HStack(spacing: 8) {
+                        Button("Input Monitoring…") { monitor.openInputMonitoringSettings() }
+                        Button("Accessibility…") { monitor.openAccessibilitySettings() }
+                        Button("Reveal App") { monitor.revealAppInFinder() }
+                        Button("Restart") { AppRelauncher.relaunch() }
                     }
                 }
             }
 
-            Section("Appearance & Retention") {
-                Picker("Visual Style", selection: $state.keystrokeStyle) {
+            Section("Appearance") {
+                Picker("Style", selection: $state.keystrokeStyle) {
                     ForEach(KeystrokeVisualStyle.allCases) { style in
                         Text(style.title).tag(style)
                     }
@@ -418,186 +230,154 @@ private struct KeystrokesSettingsPane: View {
                 .pickerStyle(.segmented)
 
                 if state.keystrokeStyle == .stack {
-                    Picker("Stack Direction", selection: $state.keystrokeDirection) {
-                        ForEach(KeystrokeLayoutDirection.allCases) { dir in
-                            Text(dir.title).tag(dir)
+                    Picker("Direction", selection: $state.keystrokeDirection) {
+                        ForEach(KeystrokeLayoutDirection.allCases) { direction in
+                            Text(direction.title).tag(direction)
                         }
                     }
                     .pickerStyle(.segmented)
 
                     Stepper(value: $state.keystrokeMaxCount, in: 1...10) {
-                        HStack {
-                            Text("Retained Keystrokes")
-                            Spacer()
-                            Text("\(state.keystrokeMaxCount)")
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                        }
+                        LabeledContent("Keystrokes Shown", value: "\(state.keystrokeMaxCount)")
                     }
                 }
 
-                HStack {
-                    Text("Retention Duration")
-                    Slider(value: $state.keystrokeDuration, in: 0.5...5.0, step: 0.1)
-                    Text("\(state.keystrokeDuration, specifier: "%.1f")s")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
+                SettingsSlider("Duration", value: $state.keystrokeDuration, in: 0.5...5, step: 0.1) {
+                    Text("\(state.keystrokeDuration, specifier: "%.1f") s")
                 }
 
-                Picker("Screen Position", selection: $state.keystrokePosition) {
-                    ForEach(KeystrokePosition.allCases) { pos in
-                        Text(pos.title).tag(pos)
+                Picker("Position", selection: $state.keystrokePosition) {
+                    ForEach(KeystrokePosition.allCases) { position in
+                        Text(position.title).tag(position)
                     }
                 }
             }
 
-            Section("Live Preview") {
-                HStack {
-                    Spacer()
-                    GlassEffectContainer(spacing: 8) {
-                        if state.keystrokeStyle == .singlePill {
-                            previewPill("⌘⇧P")
-                        } else if state.keystrokeDirection == .horizontal {
-                            HStack(spacing: 6) {
-                                ForEach(previewTokens.prefix(state.keystrokeMaxCount), id: \.self) { token in
-                                    previewPill(token)
-                                }
-                            }
-                        } else {
-                            VStack(spacing: 6) {
-                                ForEach(previewTokens.prefix(state.keystrokeMaxCount), id: \.self) { token in
-                                    previewPill(token)
-                                }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 6)
-                    Spacer()
-                }
+            Section("Preview") {
+                preview.frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
             }
         }
         .formStyle(.grouped)
-        .onAppear {
-            keystrokeMonitor.refreshPermissionStatus()
-        }
         .task {
-            // While this Settings tab is open and awaiting permission, re-check every 1.5s
-            // so the badge flips to granted automatically (cancelled on disappear -> 0% idle CPU).
-            while !Task.isCancelled && !keystrokeMonitor.hasPermission {
-                try? await Task.sleep(for: .seconds(1.5))
-                keystrokeMonitor.refreshPermissionStatus()
+            monitor.refreshPermissionStatus()
+            while !monitor.hasPermission {
+                do {
+                    try await Task.sleep(for: .seconds(1.5))
+                } catch {
+                    return
+                }
+                monitor.refreshPermissionStatus()
             }
         }
     }
 
-    private func previewPill(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 14, weight: .semibold, design: .rounded))
-            .monospaced()
-            .padding(.horizontal, 11)
-            .padding(.vertical, 5)
-            .glassEffect(.regular, in: Capsule())
+    private var preview: some View {
+        let single = state.keystrokeStyle == .singlePill
+        let layout = state.keystrokeDirection == .vertical
+            ? AnyLayout(VStackLayout(spacing: 7))
+            : AnyLayout(HStackLayout(spacing: 8))
+        let tokens = ["⌘⇧P", "G", "↩"].prefix(single ? 1 : state.keystrokeMaxCount)
+        return GlassEffectContainer(spacing: 8) {
+            layout {
+                ForEach(tokens, id: \.self) { token in
+                    KeystrokeKeycap(text: token)
+                }
+            }
+        }
     }
 }
-
-// MARK: - Shortcuts Pane
 
 private struct ShortcutsSettingsPane: View {
     @Bindable var state: SessionState
 
     private let appActions: [ShortcutAction] = [.toggleOverlay, .toggleKeystrokes, .openSettings, .quit]
     private let toolActions: [ShortcutAction] = [
-        .pen, .sharpie, .eraser, .focus,
-        .toggleBoard, .toggleToolbar, .togglePassThrough, .clearCanvas
+        .pen, .sharpie, .eraser, .focus, .toggleBoard, .toggleToolbar, .togglePassThrough, .clearCanvas
     ]
 
-    private var duplicateShortcuts: Set<KeyShortcut> {
-        var seen = Set<KeyShortcut>()
-        var duplicates = Set<KeyShortcut>()
-        for action in ShortcutAction.allCases {
-            let s = state.shortcut(for: action)
-            if !seen.insert(s).inserted {
-                duplicates.insert(s)
-            }
-        }
-        return duplicates
+    private var conflicts: Set<KeyShortcut> {
+        let groups = Dictionary(grouping: ShortcutAction.allCases, by: state.shortcut(for:))
+        return Set(groups.compactMap { $0.value.count > 1 ? $0.key : nil })
     }
 
     var body: some View {
+        let conflicts = conflicts
         Form {
-            Section("Global & App") {
+            Section("App") {
                 ForEach(appActions) { action in
-                    shortcutEditorRow(for: action)
+                    shortcutRow(action, conflicts: conflicts)
                 }
             }
 
-            Section("Tools & Canvas") {
+            Section("Annotation") {
                 ForEach(toolActions) { action in
-                    shortcutEditorRow(for: action)
+                    shortcutRow(action, conflicts: conflicts)
                 }
             }
 
-            Section("Built-In Controls") {
-                readOnlyRow(action: "Select Pen Color (1–7) / Sharpie Color (1–4)", keys: "1 – 7")
-                readOnlyRow(action: "Increase / Decrease Pen Width", keys: "+ / -")
-                readOnlyRow(action: "Clear Canvas (Alternate)", keys: "⌫ / ⌦")
-                readOnlyRow(action: "Resize Focus Circle", keys: "Scroll or [ / ]")
-                readOnlyRow(action: "Undo / Redo", keys: "⌘Z / ⌘⇧Z")
-                readOnlyRow(action: state.fnKeyMode.title, keys: "Hold Fn")
-                readOnlyRow(action: "Hide Overlay", keys: "Esc")
+            Section("Built-In") {
+                LabeledContent("Pen / Sharpie Color", value: "1–7 / 1–4")
+                LabeledContent("Pen Width", value: "+ / −")
+                LabeledContent("Clear Canvas", value: "⌫ / ⌦")
+                LabeledContent("Focus Radius", value: "Scroll or [ / ]")
+                LabeledContent("Undo / Redo", value: "⌘Z / ⌘⇧Z")
+                LabeledContent(state.fnKeyMode.title, value: "Hold Fn")
+                LabeledContent("Hide Overlay", value: "Esc")
             }
 
             if state.hasCustomShortcuts {
-                Section {
-                    HStack {
-                        Spacer()
-                        Button("Reset All Shortcuts to Defaults") {
-                            state.resetAllShortcuts()
-                        }
-                        Spacer()
-                    }
-                }
+                Button("Reset All Shortcuts") { state.resetAllShortcuts() }
             }
         }
         .formStyle(.grouped)
     }
 
-    private func shortcutEditorRow(for action: ShortcutAction) -> some View {
-        let current = state.shortcut(for: action)
-        let isDuplicate = duplicateShortcuts.contains(current)
-
-        return HStack {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(action.title)
-                if isDuplicate {
-                    Text("Conflicts with another shortcut")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                }
-            }
-            Spacer()
+    private func shortcutRow(_ action: ShortcutAction, conflicts: Set<KeyShortcut>) -> some View {
+        LabeledContent {
             HotkeyRecorderView(
                 shortcut: Binding(
                     get: { state.shortcut(for: action) },
                     set: { state.setShortcut($0, for: action) }
                 ),
                 defaultShortcut: action.defaultShortcut,
-                requiresModifier: action.requiresModifier
+                requiresModifier: action.requiresModifier,
+                title: action.title
             )
+        } label: {
+            Text(action.title)
+            if conflicts.contains(state.shortcut(for: action)) {
+                Text("Shortcut conflict").foregroundStyle(.orange)
+            }
         }
     }
+}
 
-    private func readOnlyRow(action: String, keys: String) -> some View {
-        HStack {
-            Text(action)
-            Spacer()
-            Text(keys)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .monospaced()
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
-                .glassEffect(.regular, in: Capsule())
+private struct SettingsSlider<Value: BinaryFloatingPoint>: View where Value.Stride: BinaryFloatingPoint {
+    let title: String
+    @Binding var value: Value
+    let bounds: ClosedRange<Value>
+    let step: Value.Stride
+    let reading: Text
+
+    init(_ title: String, value: Binding<Value>, in bounds: ClosedRange<Value>, step: Value.Stride, reading: () -> Text) {
+        self.title = title
+        self._value = value
+        self.bounds = bounds
+        self.step = step
+        self.reading = reading()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Slider(value: $value, in: bounds, step: step) {
+                Text(title)
+            }
+            reading
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 48, alignment: .trailing)
+                .accessibilityHidden(true)
         }
     }
 }

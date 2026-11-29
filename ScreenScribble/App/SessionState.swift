@@ -23,23 +23,12 @@ enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var shortTitle: String { title }
-
     var symbolName: String {
         switch self {
         case .pen: return "pencil.tip"
         case .sharpie: return "highlighter"
         case .eraser: return "eraser.fill"
         case .focus: return "circle.dashed.inset.filled"
-        }
-    }
-
-    var shortcutBadge: String {
-        switch self {
-        case .pen: return "1"
-        case .sharpie: return "2"
-        case .eraser: return "3"
-        case .focus: return "4"
         }
     }
 }
@@ -72,14 +61,6 @@ enum BoardMode: String, CaseIterable, Identifiable, Sendable {
         case .transparent: return "rectangle.dashed"
         case .whiteboard: return "rectangle.fill"
         case .blackboard: return "rectangle.inset.filled"
-        }
-    }
-
-    var next: BoardMode {
-        switch self {
-        case .transparent: return .whiteboard
-        case .whiteboard: return .blackboard
-        case .blackboard: return .transparent
         }
     }
 
@@ -147,14 +128,6 @@ enum PenWidth: String, CaseIterable, Identifiable, Sendable {
         case .thin: return "Fine"
         case .medium: return "Medium"
         case .thick: return "Bold"
-        }
-    }
-
-    var shortLabel: String {
-        switch self {
-        case .thin: return "S"
-        case .medium: return "M"
-        case .thick: return "L"
         }
     }
 
@@ -226,15 +199,6 @@ enum FnKeyMode: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .passThrough: return "Pass-Through"
         case .draw: return "Draw"
-        }
-    }
-
-    var descriptionText: String {
-        switch self {
-        case .passThrough:
-            return "Draw by default; hold Fn to temporarily click through to apps underneath."
-        case .draw:
-            return "Pass-through by default; hold Fn whenever you want to draw or spotlight."
         }
     }
 }
@@ -779,11 +743,6 @@ final class SessionState {
         }
     }
 
-    var globalHotkey: KeyShortcut {
-        get { shortcut(for: .toggleOverlay) }
-        set { setShortcut(newValue, for: .toggleOverlay) }
-    }
-
     var launchAtLogin: Bool {
         get { SMAppService.mainApp.status == .enabled }
         set {
@@ -802,7 +761,6 @@ final class SessionState {
     // Coordinator hooks (set by OverlayWindowManager)
     @ObservationIgnored var onToggleOverlay: (() -> Void)?
     @ObservationIgnored var onShowOverlay: (() -> Void)?
-    @ObservationIgnored var onHideOverlay: (() -> Void)?
     @ObservationIgnored var onClearCanvas: (() -> Void)?
     @ObservationIgnored var onUndo: (() -> Void)?
     @ObservationIgnored var onRedo: (() -> Void)?
@@ -885,10 +843,6 @@ final class SessionState {
         shortcuts[action] = shortcut
     }
 
-    func resetShortcut(for action: ShortcutAction) {
-        shortcuts[action] = action.defaultShortcut
-    }
-
     func resetAllShortcuts() {
         var resetMap: [ShortcutAction: KeyShortcut] = [:]
         for action in ShortcutAction.allCases {
@@ -905,14 +859,6 @@ final class SessionState {
 
     func toggleOverlay() {
         onToggleOverlay?()
-    }
-
-    func showOverlay() {
-        onShowOverlay?()
-    }
-
-    func hideOverlay() {
-        onHideOverlay?()
     }
 
     func toggleToolbar() {
@@ -963,8 +909,12 @@ final class SessionState {
     }
 
     func togglePassThrough() {
-        isPassThrough.toggle()
-        onPassThroughChanged?()
+        if fnKeyMode == .draw {
+            setFnKeyMode(.passThrough)
+        } else {
+            isPassThrough.toggle()
+            onPassThroughChanged?()
+        }
     }
 
     func setFnKeyMode(_ mode: FnKeyMode) {
