@@ -196,13 +196,15 @@ try:
     key("s")
     click(toolbar_x + 280, toolbar_y)
     click(width // 2 + 100, height - 96)
+    drawn_at = time.monotonic()
     drag(x, y + 80)
     wait(lambda: rgb(x, y + 80) != background, "transient sharpie did not render")
-    wait(lambda: rgb(x, y + 80) == background, "transient sharpie did not fade", timeout=3)
+    wait(lambda: time.monotonic() - drawn_at >= 1.15 and rgb(x, y + 80) == background,
+         "transient sharpie did not fade", timeout=3)
 
     if args.screenshot:
         screenshot(args.screenshot)
-    print("Passed Linux X11 compositing, drawing, erasing, history, click-through, focus, boards, and global hotkey.")
+    print("Passed Linux X11 compositing, drawing, erasing, history, click-through, focus, boards, Sharpie fade, and global hotkey.")
 finally:
     if app is not None:
         app.terminate()
