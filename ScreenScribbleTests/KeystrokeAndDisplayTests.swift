@@ -78,10 +78,10 @@ final class KeystrokeAndDisplayTests: XCTestCase {
         store.record(label: "d", style: .stack, maxCount: 3, duration: 2.0, now: t0.addingTimeInterval(0.3), scheduleExpiry: false)
         XCTAssertEqual(store.entries.map(\.displayText), ["b", "c", "d"])
 
-        // Rapid identical repeats collapse into "d ×3"
+        // Rapid identical repeats display each repeated keystroke directly without a ×N count
         store.record(label: "d", style: .stack, maxCount: 3, duration: 2.0, now: t0.addingTimeInterval(0.4), scheduleExpiry: false)
         store.record(label: "d", style: .stack, maxCount: 3, duration: 2.0, now: t0.addingTimeInterval(0.5), scheduleExpiry: false)
-        XCTAssertEqual(store.entries.map(\.displayText), ["b", "c", "d ×3"])
+        XCTAssertEqual(store.entries.map(\.displayText), ["d", "d", "d"])
 
         // Single pill mode keeps only the latest pill
         store.record(label: "⌘K", style: .singlePill, maxCount: 5, duration: 2.0, now: t0.addingTimeInterval(1.5), scheduleExpiry: false)
