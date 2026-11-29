@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ScreenScribble
+Comment=Draw over your X11 desktop
+Exec=screenscribble
+Icon=applications-graphics
+Terminal=false
+Categories=Graphics;Utility;
