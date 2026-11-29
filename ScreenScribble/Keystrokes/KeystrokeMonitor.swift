@@ -1,60 +1,145 @@
 import AppKit
+import ApplicationServices
 import Carbon.HIToolbox
 import CoreGraphics
 import Observation
 
 /// Passive, listen-only global keystroke monitor (KeyCastr-style) with automatic password exclusion
-/// via `IsSecureEventInputEnabled()`. Active ONLY while Show Keystrokes is enabled (0% idle CPU when off).
+/// via `IsSecureEventInputEnabled()`. Works across ALL apps (independent of annotations) when either
+/// Input Monitoring OR Accessibility permission is granted, and uses 0% CPU when disabled.
 @MainActor
 @Observable
 final class KeystrokeMonitor {
-    private(set) var hasPermission: Bool = CGPreflightListenEventAccess()
+    private(set) var hasInputMonitoring: Bool = CGPreflightListenEventAccess()
+    private(set) var hasAccessibility: Bool = AXIsProcessTrusted()
     private(set) var isRunning: Bool = false
+
+    var hasPermission: Bool {
+        hasInputMonitoring || hasAccessibility
+    }
 
     @ObservationIgnored private var eventTap: CFMachPort?
     @ObservationIgnored private var runLoopSource: CFRunLoopSource?
+    @ObservationIgnored private var globalMonitor: Any?
     @ObservationIgnored private var localMonitor: Any?
+    @ObservationIgnored private var appActiveObserver: NSObjectProtocol?
     @ObservationIgnored private var onKeystroke: (@MainActor (String) -> Void)?
     @ObservationIgnored private var lastEventTimestamp: TimeInterval = -1
 
     private static weak var activeInstance: KeystrokeMonitor?
 
     func refreshPermissionStatus() {
-        hasPermission = CGPreflightListenEventAccess()
-        if hasPermission && isRunning && eventTap == nil {
-            installGlobalEventTap()
+        hasInputMonitoring = CGPreflightListenEventAccess()
+        hasAccessibility = AXIsProcessTrusted()
+
+        if isRunning {
+            if hasInputMonitoring && eventTap == nil {
+                installGlobalEventTap()
+            }
+            if hasAccessibility && globalMonitor == nil {
+                installGlobalNSEventMonitor()
+            }
         }
     }
 
-    func requestPermissionAndOpenSettings() {
+    /// Triggers macOS native TCC registration/prompts for Input Monitoring & Accessibility.
+    func requestPermissions() {
         _ = CGRequestListenEventAccess()
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
         refreshPermissionStatus()
-        if !hasPermission,
-           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+    }
+
+    func openInputMonitoringSettings() {
+        _ = CGRequestListenEventAccess()
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    func openAccessibilitySettings() {
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// Reveals the running ScreenScribble.app in Finder so it can easily be added via `+` or drag-and-drop in System Settings.
+    func revealAppInFinder() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
     func start(promptIfNeeded: Bool, onKeystroke: @escaping @MainActor (String) -> Void) {
         stop()
         self.onKeystroke = onKeystroke
         Self.activeInstance = self
+        self.isRunning = true
 
         refreshPermissionStatus()
         if !hasPermission && promptIfNeeded {
-            _ = CGRequestListenEventAccess()
-            refreshPermissionStatus()
+            requestPermissions()
         }
 
-        // Local monitor captures keystrokes while ScreenScribble windows are active even before global permission.
+        // Local monitor captures keystrokes while ScreenScribble windows are active.
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             self?.processNSEvent(event)
             return event
         }
 
-        // Passive listen-only global event tap captures keystrokes across all apps.
+        // Global capture: install BOTH listen-only CGEventTap (Input Monitoring) and
+        // NSEvent global monitor (Accessibility) — deduplicated by timestamp so either permission works!
         installGlobalEventTap()
-        isRunning = true
+        installGlobalNSEventMonitor()
+
+        // Re-check permissions automatically whenever the user returns from System Settings.
+        appActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refreshPermissionStatus()
+            }
+        }
+    }
+
+    func stop() {
+        isRunning = false
+        if let appActiveObserver {
+            NotificationCenter.default.removeObserver(appActiveObserver)
+            self.appActiveObserver = nil
+        }
+        if let localMonitor {
+            NSEvent.removeMonitor(localMonitor)
+            self.localMonitor = nil
+        }
+        if let globalMonitor {
+            NSEvent.removeMonitor(globalMonitor)
+            self.globalMonitor = nil
+        }
+        if let runLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+            self.runLoopSource = nil
+        }
+        if let eventTap {
+            CGEvent.tapEnable(tap: eventTap, enable: false)
+            CFMachPortInvalidate(eventTap)
+            self.eventTap = nil
+        }
+        onKeystroke = nil
+        lastEventTimestamp = -1
+    }
+
+    // MARK: - Global Capture Backends
+
+    private func installGlobalNSEventMonitor() {
+        guard globalMonitor == nil else { return }
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            Task { @MainActor [weak self] in
+                self?.processNSEvent(event)
+            }
+        }
     }
 
     private func installGlobalEventTap() {
@@ -113,28 +198,11 @@ final class KeystrokeMonitor {
             CGEvent.tapEnable(tap: tap, enable: true)
             self.eventTap = tap
             self.runLoopSource = source
-            self.hasPermission = true
+            self.hasInputMonitoring = true
         }
     }
 
-    func stop() {
-        isRunning = false
-        if let localMonitor {
-            NSEvent.removeMonitor(localMonitor)
-            self.localMonitor = nil
-        }
-        if let runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
-            self.runLoopSource = nil
-        }
-        if let eventTap {
-            CGEvent.tapEnable(tap: eventTap, enable: false)
-            CFMachPortInvalidate(eventTap)
-            self.eventTap = nil
-        }
-        onKeystroke = nil
-        lastEventTimestamp = -1
-    }
+    // MARK: - Event Processing
 
     private func processNSEvent(_ event: NSEvent) {
         guard !IsSecureEventInputEnabled() else { return }
@@ -154,7 +222,7 @@ final class KeystrokeMonitor {
         characters: String?,
         charactersIgnoringModifiers: String?
     ) {
-        // Deduplicate events seen by both the local monitor and the global session event tap.
+        // Deduplicate identical events delivered by multiple active monitors (local / global NSEvent / CGEventTap).
         guard abs(timestamp - lastEventTimestamp) > 0.0001 else { return }
         lastEventTimestamp = timestamp
 

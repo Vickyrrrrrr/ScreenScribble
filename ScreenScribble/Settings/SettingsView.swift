@@ -345,26 +345,42 @@ private struct KeystrokesSettingsPane: View {
                     }
                 }
 
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Input Monitoring Permission")
-                        Text(
-                            keystrokeMonitor.hasPermission
-                                ? "Granted — capturing keystrokes across all apps (password fields automatically excluded)."
-                                : "Required to display keystrokes typed in other apps. Password fields are always excluded."
-                        )
-                        .font(.caption)
-                        .foregroundStyle(keystrokeMonitor.hasPermission ? Color.green : Color.orange)
-                    }
-                    Spacer()
-                    if !keystrokeMonitor.hasPermission {
-                        Button("Grant Access…") {
-                            keystrokeMonitor.requestPermissionAndOpenSettings()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Global Keystroke Permission")
+                            Text(
+                                keystrokeMonitor.hasPermission
+                                    ? "Granted — displaying keystrokes across all apps even when annotations are off. Password fields are automatically excluded."
+                                    : "Enable ScreenScribble in Input Monitoring OR Accessibility to display keystrokes while using other apps. If it isn't listed, click Reveal App and drag ScreenScribble.app into the list (or use +)."
+                            )
+                            .font(.caption)
+                            .foregroundStyle(keystrokeMonitor.hasPermission ? Color.green : Color.orange)
                         }
-                        .buttonStyle(.borderedProminent)
-                    } else {
-                        Image(systemName: "checkmark.seal.fill")
-                            .foregroundStyle(.green)
+                        Spacer()
+                        if keystrokeMonitor.hasPermission {
+                            Image(systemName: "checkmark.seal.fill")
+                                .foregroundStyle(.green)
+                        }
+                    }
+
+                    if !keystrokeMonitor.hasPermission {
+                        HStack(spacing: 8) {
+                            Button("Input Monitoring…") {
+                                keystrokeMonitor.openInputMonitoringSettings()
+                            }
+                            .buttonStyle(.borderedProminent)
+
+                            Button("Accessibility…") {
+                                keystrokeMonitor.openAccessibilitySettings()
+                            }
+                            .buttonStyle(.bordered)
+
+                            Button("Reveal App") {
+                                keystrokeMonitor.revealAppInFinder()
+                            }
+                            .buttonStyle(.bordered)
+                        }
                     }
                 }
             }
@@ -440,6 +456,14 @@ private struct KeystrokesSettingsPane: View {
         .formStyle(.grouped)
         .onAppear {
             keystrokeMonitor.refreshPermissionStatus()
+        }
+        .task {
+            // While this Settings tab is open and awaiting permission, re-check every 1.5s
+            // so the badge flips to granted automatically (cancelled on disappear -> 0% idle CPU).
+            while !Task.isCancelled && !keystrokeMonitor.hasPermission {
+                try? await Task.sleep(for: .seconds(1.5))
+                keystrokeMonitor.refreshPermissionStatus()
+            }
         }
     }
 
