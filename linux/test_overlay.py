@@ -145,8 +145,8 @@ try:
     wait(lambda: owner(conn, selection) != 0, "compositor did not start")
     fixture_content()
     x, y = width // 2, height // 3
+    wait(lambda: rgb(x, y) == 0x223454, "compositor did not paint the test document")
     background = rgb(x, y)
-    assert background == 0x223454
     toolbar_x = int((width - 730) / 2)
     toolbar_y = height - 42
     toolbar_background = rgb(toolbar_x + 40, toolbar_y)
