@@ -1,0 +1,30 @@
+name: Publish Linux preview
+
+on:
+  push:
+    branches: [codex/publish-linux-preview]
+    paths: ['.github/workflows/publish-linux-preview.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download and verify the tested package
+        run: |
+          gh run download 46265564378 --name ScreenScribble-linux-x86_64
+          sha256sum -c ScreenScribble-linux-x86_64.sha256
+      - name: Publish the public prerelease
+        run: |
+          gh release create linux-preview-v0.1.0 \
+            ScreenScribble-linux-x86_64.tar.gz ScreenScribble-linux-x86_64.sha256 \
+            --target bd058c65ccc463fdce39bcaa2942313bec0b8041 \
+            --title 'ScreenScribble Linux Preview 0.1.0' \
+            --notes 'Linux x86-64 preview built and tested on Ubuntu 22.04. Use `screenscribble --board` for a resizable WSLg window or run `screenscribble` for the overlay on composited X11.' \
+            --prerelease
