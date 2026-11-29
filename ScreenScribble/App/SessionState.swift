@@ -239,10 +239,59 @@ enum FnKeyMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum KeystrokeVisualStyle: String, CaseIterable, Identifiable, Sendable {
+    case singlePill
+    case stack
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .singlePill: return "Single Pill"
+        case .stack: return "Keystroke Stack"
+        }
+    }
+}
+
+enum KeystrokeLayoutDirection: String, CaseIterable, Identifiable, Sendable {
+    case vertical
+    case horizontal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .vertical: return "Vertical"
+        case .horizontal: return "Horizontal"
+        }
+    }
+}
+
+enum KeystrokePosition: String, CaseIterable, Identifiable, Sendable {
+    case bottomLeft
+    case bottomCenter
+    case bottomRight
+    case topLeft
+    case topRight
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .bottomLeft: return "Bottom Left"
+        case .bottomCenter: return "Bottom Center"
+        case .bottomRight: return "Bottom Right"
+        case .topLeft: return "Top Left"
+        case .topRight: return "Top Right"
+        }
+    }
+}
+
 // MARK: - Configurable Shortcuts
 
 enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendable {
     case toggleOverlay
+    case toggleKeystrokes
     case pen
     case sharpie
     case eraser
@@ -259,6 +308,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendable {
     var title: String {
         switch self {
         case .toggleOverlay: return "Toggle Overlay (Global)"
+        case .toggleKeystrokes: return "Show Keystrokes (Global)"
         case .pen: return "Pen Tool"
         case .sharpie: return "Sharpie Tool"
         case .eraser: return "Eraser Tool"
@@ -274,7 +324,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendable {
 
     var requiresModifier: Bool {
         switch self {
-        case .toggleOverlay, .openSettings, .quit:
+        case .toggleOverlay, .toggleKeystrokes, .openSettings, .quit:
             return true
         default:
             return false
@@ -285,6 +335,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .toggleOverlay:
             return KeyShortcut(keyCode: UInt32(kVK_ANSI_A), carbonModifiers: UInt32(cmdKey | shiftKey))
+        case .toggleKeystrokes:
+            return KeyShortcut(keyCode: UInt32(kVK_ANSI_K), carbonModifiers: UInt32(cmdKey | shiftKey))
         case .pen:
             return KeyShortcut(keyCode: UInt32(kVK_ANSI_P), carbonModifiers: 0)
         case .sharpie:
@@ -530,6 +582,13 @@ final class SessionState {
         static let fnKeyMode = "fnKeyMode"
         static let globalHotkey = "globalHotkey"
         static let customShortcuts = "customShortcuts"
+        static let excludedDisplayIDs = "excludedDisplayIDs"
+        static let showKeystrokes = "showKeystrokes"
+        static let keystrokeStyle = "keystrokeStyle"
+        static let keystrokeDirection = "keystrokeDirection"
+        static let keystrokeMaxCount = "keystrokeMaxCount"
+        static let keystrokeDuration = "keystrokeDuration"
+        static let keystrokePosition = "keystrokePosition"
     }
 
     private let defaults: UserDefaults
@@ -638,6 +697,64 @@ final class SessionState {
         }
     }
 
+    /// Live list of connected displays (refreshed on screen configuration changes).
+    var connectedDisplays: [DisplayInfo] = []
+
+    /// Persistent set of display UUIDs excluded from scribbling (all displays enabled by default).
+    var excludedDisplayIDs: Set<String> {
+        didSet {
+            defaults.set(Array(excludedDisplayIDs), forKey: DefaultsKey.excludedDisplayIDs)
+            onDisplaySelectionChanged?()
+        }
+    }
+
+    /// Independently toggleable KeyCastr-style keystroke HUD (works even when drawing overlay is hidden).
+    var showKeystrokes: Bool {
+        didSet {
+            defaults.set(showKeystrokes, forKey: DefaultsKey.showKeystrokes)
+            onKeystrokesConfigChanged?()
+        }
+    }
+
+    var keystrokeStyle: KeystrokeVisualStyle {
+        didSet {
+            defaults.set(keystrokeStyle.rawValue, forKey: DefaultsKey.keystrokeStyle)
+            onKeystrokesConfigChanged?()
+        }
+    }
+
+    var keystrokeDirection: KeystrokeLayoutDirection {
+        didSet {
+            defaults.set(keystrokeDirection.rawValue, forKey: DefaultsKey.keystrokeDirection)
+            onKeystrokesConfigChanged?()
+        }
+    }
+
+    var keystrokeMaxCount: Int {
+        didSet {
+            let clamped = min(max(keystrokeMaxCount, 1), 10)
+            if clamped != keystrokeMaxCount { keystrokeMaxCount = clamped; return }
+            defaults.set(keystrokeMaxCount, forKey: DefaultsKey.keystrokeMaxCount)
+            onKeystrokesConfigChanged?()
+        }
+    }
+
+    var keystrokeDuration: Double {
+        didSet {
+            let clamped = min(max(keystrokeDuration, 0.5), 5.0)
+            if clamped != keystrokeDuration { keystrokeDuration = clamped; return }
+            defaults.set(keystrokeDuration, forKey: DefaultsKey.keystrokeDuration)
+            onKeystrokesConfigChanged?()
+        }
+    }
+
+    var keystrokePosition: KeystrokePosition {
+        didSet {
+            defaults.set(keystrokePosition.rawValue, forKey: DefaultsKey.keystrokePosition)
+            onKeystrokesConfigChanged?()
+        }
+    }
+
     /// Persisted configurable keyboard shortcuts keyed by action.
     var shortcuts: [ShortcutAction: KeyShortcut] {
         didSet {
@@ -647,6 +764,9 @@ final class SessionState {
             }
             if let toggle = shortcuts[.toggleOverlay], toggle != oldValue[.toggleOverlay] {
                 onHotkeyChanged?(toggle)
+            }
+            if let ksToggle = shortcuts[.toggleKeystrokes], ksToggle != oldValue[.toggleKeystrokes] {
+                onKeystrokesHotkeyChanged?(ksToggle)
             }
         }
     }
@@ -683,6 +803,9 @@ final class SessionState {
     @ObservationIgnored var onToolOrBoardChanged: (() -> Void)?
     @ObservationIgnored var onVisualConfigChanged: (() -> Void)?
     @ObservationIgnored var onHotkeyChanged: ((HotkeyShortcut) -> Void)?
+    @ObservationIgnored var onKeystrokesHotkeyChanged: ((HotkeyShortcut) -> Void)?
+    @ObservationIgnored var onDisplaySelectionChanged: (() -> Void)?
+    @ObservationIgnored var onKeystrokesConfigChanged: (() -> Void)?
     @ObservationIgnored var onOpenSettings: (() -> Void)?
 
     init(defaults: UserDefaults = .standard) {
@@ -711,6 +834,19 @@ final class SessionState {
         let savedBoard = defaults.string(forKey: DefaultsKey.defaultBoardStyle).flatMap(BoardMode.init(rawValue:))
         self.preferredBoardStyle = (savedBoard == .blackboard) ? .blackboard : .whiteboard
         self.fnKeyMode = defaults.string(forKey: DefaultsKey.fnKeyMode).flatMap(FnKeyMode.init(rawValue:)) ?? .passThrough
+
+        let savedExcluded = defaults.stringArray(forKey: DefaultsKey.excludedDisplayIDs) ?? []
+        self.excludedDisplayIDs = Set(savedExcluded)
+
+        self.showKeystrokes = defaults.bool(forKey: DefaultsKey.showKeystrokes)
+        self.keystrokeStyle = defaults.string(forKey: DefaultsKey.keystrokeStyle).flatMap(KeystrokeVisualStyle.init(rawValue:)) ?? .stack
+        self.keystrokeDirection = defaults.string(forKey: DefaultsKey.keystrokeDirection).flatMap(KeystrokeLayoutDirection.init(rawValue:)) ?? .vertical
+        let savedMaxCount = defaults.integer(forKey: DefaultsKey.keystrokeMaxCount)
+        self.keystrokeMaxCount = savedMaxCount > 0 ? min(max(savedMaxCount, 1), 10) : 5
+        let savedDuration = defaults.double(forKey: DefaultsKey.keystrokeDuration)
+        self.keystrokeDuration = savedDuration > 0 ? min(max(savedDuration, 0.5), 5.0) : 1.8
+        self.keystrokePosition = defaults.string(forKey: DefaultsKey.keystrokePosition).flatMap(KeystrokePosition.init(rawValue:)) ?? .bottomCenter
+        self.connectedDisplays = DisplayInfo.connectedDisplays()
 
         var loadedShortcuts: [ShortcutAction: KeyShortcut] = [:]
         for action in ShortcutAction.allCases {
@@ -876,5 +1012,35 @@ final class SessionState {
 
     func decreasePenWidth() {
         penWidth = penWidth.narrower
+    }
+
+    // MARK: - Per-Display Selection
+
+    func refreshConnectedDisplays() {
+        connectedDisplays = DisplayInfo.connectedDisplays()
+    }
+
+    func isDisplayEnabled(_ persistentDisplayID: String) -> Bool {
+        !excludedDisplayIDs.contains(persistentDisplayID)
+    }
+
+    func setDisplayEnabled(_ enabled: Bool, for persistentDisplayID: String) {
+        if enabled {
+            excludedDisplayIDs.remove(persistentDisplayID)
+        } else {
+            excludedDisplayIDs.insert(persistentDisplayID)
+        }
+    }
+
+    func enableAllDisplays() {
+        excludedDisplayIDs.removeAll()
+    }
+
+    var enabledDisplayCount: Int {
+        connectedDisplays.filter { isDisplayEnabled($0.id) }.count
+    }
+
+    func toggleKeystrokes() {
+        showKeystrokes.toggle()
     }
 }

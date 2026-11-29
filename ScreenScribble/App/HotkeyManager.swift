@@ -2,22 +2,59 @@ import Carbon.HIToolbox
 import Foundation
 
 /// Zero-overhead global hotkey registration using Carbon's RegisterEventHotKey.
-/// Requires no Accessibility permission and consumes 0% CPU while waiting.
+/// Supports multiple independent global shortcuts (e.g. Toggle Overlay and Toggle Keystrokes)
+/// without requiring Accessibility permissions and with 0% idle CPU.
 @MainActor
 final class HotkeyManager {
     private static let signature: OSType = 0x53534352 // 'SSCR'
-    private static let hotKeyID: UInt32 = 1
 
     private var eventHandlerRef: EventHandlerRef?
-    private var hotKeyRef: EventHotKeyRef?
-    private var handler: (@MainActor () -> Void)?
+    private var hotKeyRefs: [UInt32: EventHotKeyRef] = [:]
+    private var handlers: [UInt32: @MainActor () -> Void] = [:]
 
-    // Weak bridge for the C callback
     private static weak var activeInstance: HotkeyManager?
 
-    func register(shortcut: HotkeyShortcut, onTrigger: @escaping @MainActor () -> Void) {
-        unregister()
-        handler = onTrigger
+    func register(id: UInt32 = 1, shortcut: KeyShortcut, onTrigger: @escaping @MainActor () -> Void) {
+        ensureHandlerInstalled()
+        unregister(id: id)
+
+        handlers[id] = onTrigger
+        let hkID = EventHotKeyID(signature: Self.signature, id: id)
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            shortcut.keyCode,
+            shortcut.carbonModifiers,
+            hkID,
+            GetApplicationEventTarget(),
+            0,
+            &ref
+        )
+        if status == noErr, let ref {
+            hotKeyRefs[id] = ref
+        }
+    }
+
+    func unregister(id: UInt32) {
+        if let ref = hotKeyRefs.removeValue(forKey: id) {
+            UnregisterEventHotKey(ref)
+        }
+        handlers.removeValue(forKey: id)
+    }
+
+    func unregisterAll() {
+        for ref in hotKeyRefs.values {
+            UnregisterEventHotKey(ref)
+        }
+        hotKeyRefs.removeAll()
+        handlers.removeAll()
+        if let eventHandlerRef {
+            RemoveEventHandler(eventHandlerRef)
+            self.eventHandlerRef = nil
+        }
+    }
+
+    private func ensureHandlerInstalled() {
+        guard eventHandlerRef == nil else { return }
         Self.activeInstance = self
 
         var eventSpec = EventTypeSpec(
@@ -25,7 +62,7 @@ final class HotkeyManager {
             eventKind: UInt32(kEventHotKeyPressed)
         )
 
-        let status = InstallEventHandler(
+        InstallEventHandler(
             GetApplicationEventTarget(),
             { _, eventRef, _ -> OSStatus in
                 var hkID = EventHotKeyID()
@@ -38,14 +75,13 @@ final class HotkeyManager {
                     nil,
                     &hkID
                 )
-                guard err == noErr,
-                      hkID.signature == HotkeyManager.signature,
-                      hkID.id == HotkeyManager.hotKeyID else {
+                guard err == noErr, hkID.signature == HotkeyManager.signature else {
                     return OSStatus(eventNotHandledErr)
                 }
 
+                let triggerID = hkID.id
                 Task { @MainActor in
-                    HotkeyManager.activeInstance?.handler?()
+                    HotkeyManager.activeInstance?.handlers[triggerID]?()
                 }
                 return noErr
             },
@@ -54,32 +90,5 @@ final class HotkeyManager {
             nil,
             &eventHandlerRef
         )
-
-        guard status == noErr else { return }
-
-        let id = EventHotKeyID(signature: Self.signature, id: Self.hotKeyID)
-        RegisterEventHotKey(
-            shortcut.keyCode,
-            shortcut.carbonModifiers,
-            id,
-            GetApplicationEventTarget(),
-            0,
-            &hotKeyRef
-        )
-    }
-
-    func unregister() {
-        if let hotKeyRef {
-            UnregisterEventHotKey(hotKeyRef)
-            self.hotKeyRef = nil
-        }
-        if let eventHandlerRef {
-            RemoveEventHandler(eventHandlerRef)
-            self.eventHandlerRef = nil
-        }
-    }
-
-    deinit {
-        // Hotkey cleanup happens explicitly on app termination or re-registration.
     }
 }

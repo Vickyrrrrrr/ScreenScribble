@@ -32,7 +32,11 @@ struct ScreenScribbleApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsView(state: controller.state, updateManager: controller.updateManager)
+            SettingsView(
+                state: controller.state,
+                updateManager: controller.updateManager,
+                keystrokeMonitor: controller.windowManager.keystrokeMonitor
+            )
         }
     }
 
@@ -153,6 +157,28 @@ struct ScreenScribbleApp: App {
             set: { state.setToolbarVisible($0) }
         ))
         .menuKeyboardShortcut(state.shortcut(for: .toggleToolbar))
+
+        Toggle("Show Keystrokes", isOn: Binding(
+            get: { state.showKeystrokes },
+            set: { state.showKeystrokes = $0 }
+        ))
+        .menuKeyboardShortcut(state.shortcut(for: .toggleKeystrokes))
+
+        Menu("Displays (\(state.enabledDisplayCount)/\(state.connectedDisplays.count))") {
+            ForEach(state.connectedDisplays) { display in
+                Toggle(display.name, isOn: Binding(
+                    get: { state.isDisplayEnabled(display.id) },
+                    set: { state.setDisplayEnabled($0, for: display.id) }
+                ))
+            }
+
+            if !state.excludedDisplayIDs.isEmpty {
+                Divider()
+                Button("Enable All Displays") {
+                    state.enableAllDisplays()
+                }
+            }
+        }
 
         Toggle("Pass-Through Mode", isOn: Binding(
             get: { state.effectivePassThrough },

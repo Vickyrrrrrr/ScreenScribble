@@ -15,6 +15,11 @@
 		A10000042C00000100000001 /* OverlayWindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000042C00000100000001 /* OverlayWindowManager.swift */; };
 		A10000052C00000100000001 /* CanvasPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000052C00000100000001 /* CanvasPanel.swift */; };
 		A10000062C00000100000001 /* ToolbarPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000062C00000100000001 /* ToolbarPanel.swift */; };
+		A10000122C00000100000001 /* DisplayInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000142C00000100000001 /* DisplayInfo.swift */; };
+		A10000132C00000100000001 /* KeystrokeFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000152C00000100000001 /* KeystrokeFormatter.swift */; };
+		A10000142C00000100000001 /* KeystrokeMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000162C00000100000001 /* KeystrokeMonitor.swift */; };
+		A10000152C00000100000001 /* KeystrokeHUDStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000172C00000100000001 /* KeystrokeHUDStore.swift */; };
+		A10000162C00000100000001 /* KeystrokeHUDPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000182C00000100000001 /* KeystrokeHUDPanel.swift */; };
 		A10000072C00000100000001 /* AnnotationCanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000072C00000100000001 /* AnnotationCanvasView.swift */; };
 		A10000082C00000100000001 /* StrokeModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000082C00000100000001 /* StrokeModel.swift */; };
 		A10000092C00000100000001 /* FocusSpotlightLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000092C00000100000001 /* FocusSpotlightLayer.swift */; };
@@ -27,6 +32,7 @@
 		A20000022C00000100000001 /* EraserHitTestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000022C00000100000001 /* EraserHitTestTests.swift */; };
 		A20000032C00000100000001 /* FocusGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000032C00000100000001 /* FocusGeometryTests.swift */; };
 		A20000042C00000100000001 /* UpdateManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000042C00000100000001 /* UpdateManagerTests.swift */; };
+		A20000052C00000100000001 /* KeystrokeAndDisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000052C00000100000001 /* KeystrokeAndDisplayTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -48,6 +54,11 @@
 		B10000042C00000100000001 /* OverlayWindowManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayWindowManager.swift; sourceTree = "<group>"; };
 		B10000052C00000100000001 /* CanvasPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasPanel.swift; sourceTree = "<group>"; };
 		B10000062C00000100000001 /* ToolbarPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarPanel.swift; sourceTree = "<group>"; };
+		B10000142C00000100000001 /* DisplayInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayInfo.swift; sourceTree = "<group>"; };
+		B10000152C00000100000001 /* KeystrokeFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokeFormatter.swift; sourceTree = "<group>"; };
+		B10000162C00000100000001 /* KeystrokeMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokeMonitor.swift; sourceTree = "<group>"; };
+		B10000172C00000100000001 /* KeystrokeHUDStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokeHUDStore.swift; sourceTree = "<group>"; };
+		B10000182C00000100000001 /* KeystrokeHUDPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokeHUDPanel.swift; sourceTree = "<group>"; };
 		B10000072C00000100000001 /* AnnotationCanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationCanvasView.swift; sourceTree = "<group>"; };
 		B10000082C00000100000001 /* StrokeModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrokeModel.swift; sourceTree = "<group>"; };
 		B10000092C00000100000001 /* FocusSpotlightLayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSpotlightLayer.swift; sourceTree = "<group>"; };
@@ -62,6 +73,7 @@
 		B20000022C00000100000001 /* EraserHitTestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EraserHitTestTests.swift; sourceTree = "<group>"; };
 		B20000032C00000100000001 /* FocusGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusGeometryTests.swift; sourceTree = "<group>"; };
 		B20000042C00000100000001 /* UpdateManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateManagerTests.swift; sourceTree = "<group>"; };
+		B20000052C00000100000001 /* KeystrokeAndDisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokeAndDisplayTests.swift; sourceTree = "<group>"; };
 		P10000012C00000100000001 /* ScreenScribble.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ScreenScribble.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		P20000012C00000100000001 /* ScreenScribbleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ScreenScribbleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -100,6 +112,7 @@
 				G10000032C00000100000001 /* Windows */,
 				G10000042C00000100000001 /* Canvas */,
 				G10000052C00000100000001 /* Toolbar */,
+				G10000082C00000100000001 /* Keystrokes */,
 				G10000062C00000100000001 /* Settings */,
 				G10000072C00000100000001 /* Resources */,
 			);
@@ -124,6 +137,7 @@
 				B10000042C00000100000001 /* OverlayWindowManager.swift */,
 				B10000052C00000100000001 /* CanvasPanel.swift */,
 				B10000062C00000100000001 /* ToolbarPanel.swift */,
+				B10000142C00000100000001 /* DisplayInfo.swift */,
 			);
 			path = Windows;
 			sourceTree = "<group>";
@@ -145,6 +159,17 @@
 				B100000B2C00000100000001 /* FloatingToolbarView.swift */,
 			);
 			path = Toolbar;
+			sourceTree = "<group>";
+		};
+		G10000082C00000100000001 /* Keystrokes */ = {
+			isa = PBXGroup;
+			children = (
+				B10000152C00000100000001 /* KeystrokeFormatter.swift */,
+				B10000162C00000100000001 /* KeystrokeMonitor.swift */,
+				B10000172C00000100000001 /* KeystrokeHUDStore.swift */,
+				B10000182C00000100000001 /* KeystrokeHUDPanel.swift */,
+			);
+			path = Keystrokes;
 			sourceTree = "<group>";
 		};
 		G10000062C00000100000001 /* Settings */ = {
@@ -173,6 +198,7 @@
 				B20000022C00000100000001 /* EraserHitTestTests.swift */,
 				B20000032C00000100000001 /* FocusGeometryTests.swift */,
 				B20000042C00000100000001 /* UpdateManagerTests.swift */,
+				B20000052C00000100000001 /* KeystrokeAndDisplayTests.swift */,
 			);
 			path = ScreenScribbleTests;
 			sourceTree = "<group>";
@@ -293,6 +319,11 @@
 				A10000042C00000100000001 /* OverlayWindowManager.swift in Sources */,
 				A10000052C00000100000001 /* CanvasPanel.swift in Sources */,
 				A10000062C00000100000001 /* ToolbarPanel.swift in Sources */,
+				A10000122C00000100000001 /* DisplayInfo.swift in Sources */,
+				A10000132C00000100000001 /* KeystrokeFormatter.swift in Sources */,
+				A10000142C00000100000001 /* KeystrokeMonitor.swift in Sources */,
+				A10000152C00000100000001 /* KeystrokeHUDStore.swift in Sources */,
+				A10000162C00000100000001 /* KeystrokeHUDPanel.swift in Sources */,
 				A10000072C00000100000001 /* AnnotationCanvasView.swift in Sources */,
 				A10000082C00000100000001 /* StrokeModel.swift in Sources */,
 				A10000092C00000100000001 /* FocusSpotlightLayer.swift in Sources */,
@@ -311,6 +342,7 @@
 				A20000022C00000100000001 /* EraserHitTestTests.swift in Sources */,
 				A20000032C00000100000001 /* FocusGeometryTests.swift in Sources */,
 				A20000042C00000100000001 /* UpdateManagerTests.swift in Sources */,
+				A20000052C00000100000001 /* KeystrokeAndDisplayTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

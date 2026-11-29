@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var state: SessionState
     @Bindable var updateManager: UpdateManager
+    @Bindable var keystrokeMonitor: KeystrokeMonitor
 
     var body: some View {
         TabView {
@@ -16,11 +17,15 @@ struct SettingsView: View {
                 ToolsSettingsPane(state: state)
             }
 
+            Tab("Keystrokes", systemImage: "command.square") {
+                KeystrokesSettingsPane(state: state, keystrokeMonitor: keystrokeMonitor)
+            }
+
             Tab("Shortcuts", systemImage: "keyboard") {
                 ShortcutsSettingsPane(state: state)
             }
         }
-        .frame(width: 530, height: 540)
+        .frame(width: 550, height: 570)
     }
 }
 
@@ -58,6 +63,26 @@ private struct GeneralSettingsPane: View {
                 }
             }
 
+            Section("Displays") {
+                ForEach(state.connectedDisplays) { display in
+                    Toggle(isOn: Binding(
+                        get: { state.isDisplayEnabled(display.id) },
+                        set: { state.setDisplayEnabled($0, for: display.id) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(display.name)
+                            Text(display.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                Text("Unchecked displays are completely excluded — no overlay is created and clicks work normally.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Canvas & Toolbar") {
                 Toggle(isOn: $state.autoClearOnHide) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -78,7 +103,7 @@ private struct GeneralSettingsPane: View {
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Show Floating Toolbar")
-                        Text("Off by default on activation. Toggle anytime with T or the menu bar.")
+                        Text("Off by default on activation. Toggle anytime with \(state.shortcut(for: .toggleToolbar).displayString) or the menu bar.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -149,6 +174,7 @@ private struct GeneralSettingsPane: View {
         .formStyle(.grouped)
         .onAppear {
             launchAtLogin = state.launchAtLogin
+            state.refreshConnectedDisplays()
         }
     }
 
@@ -299,12 +325,140 @@ private struct ToolsSettingsPane: View {
     }
 }
 
+// MARK: - Keystrokes Pane
+
+private struct KeystrokesSettingsPane: View {
+    @Bindable var state: SessionState
+    @Bindable var keystrokeMonitor: KeystrokeMonitor
+
+    private let previewTokens = ["⌘⇧P", "g", "↩"]
+
+    var body: some View {
+        Form {
+            Section("Keystroke Display") {
+                Toggle(isOn: $state.showKeystrokes) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Show Keystrokes on Screen")
+                        Text("Works independently of the drawing overlay. Toggle globally with \(state.shortcut(for: .toggleKeystrokes).displayString).")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Input Monitoring Permission")
+                        Text(
+                            keystrokeMonitor.hasPermission
+                                ? "Granted — capturing keystrokes across all apps (password fields automatically excluded)."
+                                : "Required to display keystrokes typed in other apps. Password fields are always excluded."
+                        )
+                        .font(.caption)
+                        .foregroundStyle(keystrokeMonitor.hasPermission ? Color.green : Color.orange)
+                    }
+                    Spacer()
+                    if !keystrokeMonitor.hasPermission {
+                        Button("Grant Access…") {
+                            keystrokeMonitor.requestPermissionAndOpenSettings()
+                        }
+                        .buttonStyle(.borderedProminent)
+                    } else {
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(.green)
+                    }
+                }
+            }
+
+            Section("Appearance & Retention") {
+                Picker("Visual Style", selection: $state.keystrokeStyle) {
+                    ForEach(KeystrokeVisualStyle.allCases) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                if state.keystrokeStyle == .stack {
+                    Picker("Stack Direction", selection: $state.keystrokeDirection) {
+                        ForEach(KeystrokeLayoutDirection.allCases) { dir in
+                            Text(dir.title).tag(dir)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    Stepper(value: $state.keystrokeMaxCount, in: 1...10) {
+                        HStack {
+                            Text("Retained Keystrokes")
+                            Spacer()
+                            Text("\(state.keystrokeMaxCount)")
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                HStack {
+                    Text("Retention Duration")
+                    Slider(value: $state.keystrokeDuration, in: 0.5...5.0, step: 0.1)
+                    Text("\(state.keystrokeDuration, specifier: "%.1f")s")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+
+                Picker("Screen Position", selection: $state.keystrokePosition) {
+                    ForEach(KeystrokePosition.allCases) { pos in
+                        Text(pos.title).tag(pos)
+                    }
+                }
+            }
+
+            Section("Live Preview") {
+                HStack {
+                    Spacer()
+                    GlassEffectContainer(spacing: 8) {
+                        if state.keystrokeStyle == .singlePill {
+                            previewPill("⌘⇧P")
+                        } else if state.keystrokeDirection == .horizontal {
+                            HStack(spacing: 6) {
+                                ForEach(previewTokens.prefix(state.keystrokeMaxCount), id: \.self) { token in
+                                    previewPill(token)
+                                }
+                            }
+                        } else {
+                            VStack(spacing: 6) {
+                                ForEach(previewTokens.prefix(state.keystrokeMaxCount), id: \.self) { token in
+                                    previewPill(token)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    Spacer()
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            keystrokeMonitor.refreshPermissionStatus()
+        }
+    }
+
+    private func previewPill(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 14, weight: .semibold, design: .rounded))
+            .monospaced()
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .glassEffect(.regular, in: Capsule())
+    }
+}
+
 // MARK: - Shortcuts Pane
 
 private struct ShortcutsSettingsPane: View {
     @Bindable var state: SessionState
 
-    private let appActions: [ShortcutAction] = [.toggleOverlay, .openSettings, .quit]
+    private let appActions: [ShortcutAction] = [.toggleOverlay, .toggleKeystrokes, .openSettings, .quit]
     private let toolActions: [ShortcutAction] = [
         .pen, .sharpie, .eraser, .focus,
         .toggleBoard, .toggleToolbar, .togglePassThrough, .clearCanvas

@@ -2,16 +2,25 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Orchestrates per-display CanvasPanels, the opt-in floating Liquid Glass ToolbarPanel,
-/// global hotkey binding, keyboard shortcuts, and zero-CPU idle sleep on hide.
+/// Orchestrates per-display CanvasPanels (only on user-enabled displays), the opt-in floating Liquid Glass
+/// ToolbarPanel, the independent KeyCastr-style KeystrokeHUDPanel, global hotkeys, and zero-CPU idle sleep.
 @MainActor
 final class OverlayWindowManager {
+    private enum HotkeyID {
+        static let toggleOverlay: UInt32 = 1
+        static let toggleKeystrokes: UInt32 = 2
+    }
+
     let state: SessionState
+    let keystrokeMonitor = KeystrokeMonitor()
+    let keystrokeStore = KeystrokeHUDStore()
+
     private let hotkeyManager = HotkeyManager()
     private let fnKeyMonitor = FnKeyMonitor()
 
     private var canvasPanels: [CGDirectDisplayID: (panel: CanvasPanel, view: AnnotationCanvasView)] = [:]
     private var toolbarPanel: ToolbarPanel?
+    private var keystrokeHUDPanel: KeystrokeHUDPanel?
     private var lastActiveDisplayID: CGDirectDisplayID?
     private var screenObserver: NSObjectProtocol?
 
@@ -19,9 +28,8 @@ final class OverlayWindowManager {
         self.state = state
         wireStateCallbacks()
         observeScreenChanges()
-        hotkeyManager.register(shortcut: state.globalHotkey) { [weak self] in
-            self?.toggleOverlay()
-        }
+        registerGlobalHotkeys()
+        syncKeystrokes(promptIfNeeded: false)
     }
 
     isolated deinit {
@@ -43,10 +51,29 @@ final class OverlayWindowManager {
         state.onToolbarVisibilityChanged = { [weak self] in self?.syncToolbarVisibility() }
         state.onToolOrBoardChanged = { [weak self] in self?.syncAllCanvases() }
         state.onVisualConfigChanged = { [weak self] in self?.syncVisualConfig() }
+        state.onDisplaySelectionChanged = { [weak self] in self?.handleDisplaySelectionChanged() }
+        state.onKeystrokesConfigChanged = { [weak self] in self?.syncKeystrokes(promptIfNeeded: true) }
         state.onHotkeyChanged = { [weak self] shortcut in
-            self?.hotkeyManager.register(shortcut: shortcut) { [weak self] in
+            self?.hotkeyManager.register(id: HotkeyID.toggleOverlay, shortcut: shortcut) { [weak self] in
                 self?.toggleOverlay()
             }
+        }
+        state.onKeystrokesHotkeyChanged = { [weak self] shortcut in
+            self?.hotkeyManager.register(id: HotkeyID.toggleKeystrokes, shortcut: shortcut) { [weak self] in
+                self?.state.toggleKeystrokes()
+            }
+        }
+        keystrokeStore.onEntriesChanged = { [weak self] in
+            self?.syncKeystrokeHUDPanel()
+        }
+    }
+
+    private func registerGlobalHotkeys() {
+        hotkeyManager.register(id: HotkeyID.toggleOverlay, shortcut: state.shortcut(for: .toggleOverlay)) { [weak self] in
+            self?.toggleOverlay()
+        }
+        hotkeyManager.register(id: HotkeyID.toggleKeystrokes, shortcut: state.shortcut(for: .toggleKeystrokes)) { [weak self] in
+            self?.state.toggleKeystrokes()
         }
     }
 
@@ -57,7 +84,7 @@ final class OverlayWindowManager {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.reconcileScreens()
+                self?.handleDisplaySelectionChanged()
             }
         }
     }
@@ -80,27 +107,7 @@ final class OverlayWindowManager {
             self?.state.setFnKeyPressed(pressed)
         }
 
-        let mouseScreen = screenContainingCursor() ?? NSScreen.main ?? NSScreen.screens.first
-        let cursorLocation = NSEvent.mouseLocation
-        let passThrough = state.effectivePassThrough
-
-        for (displayID, entry) in canvasPanels {
-            entry.panel.ignoresMouseEvents = passThrough
-            entry.view.syncBoardMode()
-            entry.view.syncVisualConfig()
-            entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
-
-            if passThrough {
-                entry.panel.orderFrontRegardless()
-            } else if let mouseScreen, displayID == Self.displayID(for: mouseScreen) {
-                lastActiveDisplayID = displayID
-                entry.panel.makeKeyAndOrderFront(nil)
-            } else {
-                entry.panel.orderFrontRegardless()
-            }
-        }
-
-        // Toolbar stays hidden on activation unless explicitly toggled on.
+        presentActiveCanvasPanels()
         syncToolbarVisibility()
     }
 
@@ -119,14 +126,46 @@ final class OverlayWindowManager {
         refreshHistoryState()
     }
 
-    // MARK: - Multi-Display Reconciliation
+    // MARK: - Per-Display Reconciliation (Excluded Screens Have No Overlay)
+
+    private func handleDisplaySelectionChanged() {
+        reconcileScreens()
+        if state.isOverlayVisible {
+            presentActiveCanvasPanels()
+            syncToolbarVisibility()
+        }
+        syncKeystrokeHUDPanel()
+    }
+
+    private func presentActiveCanvasPanels() {
+        let preferredScreen = preferredEnabledScreen()
+        let cursorLocation = NSEvent.mouseLocation
+        let passThrough = state.effectivePassThrough
+
+        for (displayID, entry) in canvasPanels {
+            entry.panel.ignoresMouseEvents = passThrough
+            entry.view.syncBoardMode()
+            entry.view.syncVisualConfig()
+            entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
+
+            if passThrough {
+                entry.panel.orderFrontRegardless()
+            } else if let preferredScreen, displayID == DisplayInfo.displayID(for: preferredScreen) {
+                lastActiveDisplayID = displayID
+                entry.panel.makeKeyAndOrderFront(nil)
+            } else {
+                entry.panel.orderFrontRegardless()
+            }
+        }
+    }
 
     private func reconcileScreens() {
-        let currentScreens = NSScreen.screens
+        state.refreshConnectedDisplays()
+        let enabled = enabledScreens()
         var activeIDs = Set<CGDirectDisplayID>()
 
-        for screen in currentScreens {
-            let id = Self.displayID(for: screen)
+        for screen in enabled {
+            let id = DisplayInfo.displayID(for: screen)
             activeIDs.insert(id)
 
             if let existing = canvasPanels[id] {
@@ -152,6 +191,7 @@ final class OverlayWindowManager {
             }
         }
 
+        // Safely retire panels for disconnected OR user-excluded displays (business as usual on excluded screens).
         for (id, entry) in canvasPanels where !activeIDs.contains(id) {
             entry.view.prepareForHide(autoClear: true)
             entry.panel.orderOut(nil)
@@ -159,6 +199,7 @@ final class OverlayWindowManager {
             entry.panel.close()
             canvasPanels.removeValue(forKey: id)
         }
+        refreshHistoryState()
     }
 
     private func ensureToolbarPanel() {
@@ -166,18 +207,63 @@ final class OverlayWindowManager {
         toolbarPanel = ToolbarPanel(state: state)
     }
 
+    // MARK: - Keystrokes HUD Lifecycle (Independent of Drawing Overlay)
+
+    private func syncKeystrokes(promptIfNeeded: Bool) {
+        keystrokeStore.applyLimit(style: state.keystrokeStyle, maxCount: state.keystrokeMaxCount)
+
+        if state.showKeystrokes {
+            if !keystrokeMonitor.isRunning {
+                keystrokeMonitor.start(promptIfNeeded: promptIfNeeded) { [weak self] label in
+                    guard let self, self.state.showKeystrokes else { return }
+                    self.keystrokeStore.record(
+                        label: label,
+                        style: self.state.keystrokeStyle,
+                        maxCount: self.state.keystrokeMaxCount,
+                        duration: self.state.keystrokeDuration
+                    )
+                }
+            }
+            syncKeystrokeHUDPanel()
+        } else {
+            keystrokeMonitor.stop()
+            keystrokeStore.clear()
+            keystrokeHUDPanel?.orderOut(nil)
+        }
+    }
+
+    private func syncKeystrokeHUDPanel() {
+        guard state.showKeystrokes, !keystrokeStore.entries.isEmpty else {
+            keystrokeHUDPanel?.orderOut(nil)
+            return
+        }
+
+        if keystrokeHUDPanel == nil {
+            keystrokeHUDPanel = KeystrokeHUDPanel(state: state, store: keystrokeStore)
+        }
+
+        guard let panel = keystrokeHUDPanel,
+              let screen = preferredEnabledScreen() ?? screenContainingCursor() ?? NSScreen.main ?? NSScreen.screens.first else {
+            keystrokeHUDPanel?.orderOut(nil)
+            return
+        }
+
+        panel.updatePlacement(screen: screen, position: state.keystrokePosition)
+        panel.orderFrontRegardless()
+    }
+
     // MARK: - Synchronization
 
     private func syncToolbarVisibility() {
-        guard state.isOverlayVisible && state.isToolbarVisible else {
+        guard state.isOverlayVisible && state.isToolbarVisible,
+              let screen = preferredEnabledScreen() else {
             toolbarPanel?.orderOut(nil)
             return
         }
 
         ensureToolbarPanel()
         guard let toolbarPanel else { return }
-        if !toolbarPanel.isVisible,
-           let screen = screenContainingCursor() ?? NSScreen.main ?? NSScreen.screens.first {
+        if !toolbarPanel.isVisible || !screen.frame.intersects(toolbarPanel.frame) {
             toolbarPanel.positionAtBottomCenter(of: screen)
         }
         toolbarPanel.orderFrontRegardless()
@@ -189,13 +275,14 @@ final class OverlayWindowManager {
         fnKeyMonitor.updateFallbackNeeded(passThrough)
 
         let cursorLocation = NSEvent.mouseLocation
+        let preferredScreen = preferredEnabledScreen()
         for (displayID, entry) in canvasPanels {
             if passThrough {
                 entry.view.finishActiveGestureIfNeeded()
             }
             entry.panel.ignoresMouseEvents = passThrough
             entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
-            if !passThrough, let screen = screenContainingCursor(), displayID == Self.displayID(for: screen) {
+            if !passThrough, let preferredScreen, displayID == DisplayInfo.displayID(for: preferredScreen) {
                 entry.panel.makeKeyAndOrderFront(nil)
             }
         }
@@ -252,7 +339,7 @@ final class OverlayWindowManager {
         if let id = lastActiveDisplayID, let entry = canvasPanels[id] {
             return entry.view
         }
-        if let screen = screenContainingCursor(), let entry = canvasPanels[Self.displayID(for: screen)] {
+        if let screen = preferredEnabledScreen(), let entry = canvasPanels[DisplayInfo.displayID(for: screen)] {
             return entry.view
         }
         return canvasPanels.values.first?.view
@@ -270,7 +357,6 @@ final class OverlayWindowManager {
         lastActiveDisplayID = displayID
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 
-        // 1. Check user-configured shortcuts first so custom bindings always win.
         if state.shortcut(for: .openSettings).matches(event: event) {
             state.onOpenSettings?()
             return true
@@ -312,7 +398,6 @@ final class OverlayWindowManager {
             return true
         }
 
-        // 2. Built-in standard controls (Undo/Redo, Escape, Delete/Backspace clear, Focus resize, 1-5 quick keys).
         if flags.contains(.command) {
             guard let chars = event.charactersIgnoringModifiers?.lowercased() else { return false }
             if chars == "z" {
@@ -336,7 +421,6 @@ final class OverlayWindowManager {
             return true
         }
 
-        // Pen width +/- (including = without Shift and numpad +/-)
         if event.keyCode == UInt16(kVK_ANSI_Equal) || event.keyCode == UInt16(kVK_ANSI_KeypadPlus) {
             state.increasePenWidth()
             return true
@@ -351,7 +435,6 @@ final class OverlayWindowManager {
             return false
         }
 
-        // Number keys 1–7 cycle/select Pen colors (1–4 for Sharpie when Sharpie is active)
         if let digit = Int(key), (1...9).contains(digit) {
             return state.selectColor(numberKey: digit)
         }
@@ -382,12 +465,25 @@ final class OverlayWindowManager {
 
     // MARK: - Screen Utilities
 
+    private func enabledScreens() -> [NSScreen] {
+        NSScreen.screens.filter { screen in
+            let id = DisplayInfo.persistentIdentifier(for: DisplayInfo.displayID(for: screen))
+            return state.isDisplayEnabled(id)
+        }
+    }
+
+    private func preferredEnabledScreen() -> NSScreen? {
+        let enabled = enabledScreens()
+        guard !enabled.isEmpty else { return nil }
+        if let cursorScreen = screenContainingCursor(),
+           enabled.contains(where: { DisplayInfo.displayID(for: $0) == DisplayInfo.displayID(for: cursorScreen) }) {
+            return cursorScreen
+        }
+        return enabled.first
+    }
+
     private func screenContainingCursor() -> NSScreen? {
         let pt = NSEvent.mouseLocation
         return NSScreen.screens.first { NSMouseInRect(pt, $0.frame, false) }
-    }
-
-    private static func displayID(for screen: NSScreen) -> CGDirectDisplayID {
-        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
     }
 }

@@ -13,6 +13,8 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 - **Board Mode** (`5` / `W`) — Instantly switch between **Transparent** screen overlay, **Whiteboard (Light)**, and **Blackboard (Dark)** backdrops.
 - **Clear & Undo/Redo** (`C`, `⌘Z` / `⌘⇧Z`) — Instant one-click wipe with Undo support.
 - **Menu Bar First & Opt-In Toolbar** — Lives unobtrusively in the macOS menu bar (`LSUIElement`), dynamically updating its menu bar icon to match the active tool (and reverting to `scribble` when hidden). The floating Liquid Glass toolbar stays hidden on activation until toggled via the menu bar or `T`, with crisp hover feedback on every tool.
+- **Per-Display Scribble Selection** — All displays are enabled by default; uncheck any display in the Menu Bar (`Displays`) or **Settings → General** to completely exclude it so excluded monitors behave 100% normally with no overlay.
+- **Show Keystrokes (KeyCastr-Style HUD)** — Independently toggleable (`⌘⇧K` or Menu Bar) Liquid Glass keystroke overlay displaying all keystrokes while automatically suppressing password/Secure Input fields (`IsSecureEventInputEnabled()`). Configurable in **Settings → Keystrokes** (Single Pill vs. Stack, Vertical vs. Horizontal, 1–10 retained keystrokes, 0.5–5.0s duration, screen position).
 - **Retained Drawings by Default** — Hiding the overlay (`Esc` or global hotkey `⌘⇧A`) preserves your strokes until cleared, with an optional **Auto-Clear on Hide** switch.
 - **Built-In GitHub Releases Updater** — Checks GitHub Releases once per day on launch (or manually from the menu bar / Settings), verifies the SHA-256 checksum via `CryptoKit`, clears quarantine attributes, swaps the app bundle atomically, and relaunches.
 
@@ -21,6 +23,7 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 | Action | Shortcut |
 | :--- | :--- |
 | Toggle Overlay (Global, customizable in Settings) | `⌘⇧A` |
+| Show Keystrokes (Global, customizable in Settings) | `⌘⇧K` |
 | Pen Tool | `P` (configurable) |
 | Sharpie Tool | `S` (configurable) |
 | Eraser Tool (Pen & Sharpie) | `E` (configurable) |
