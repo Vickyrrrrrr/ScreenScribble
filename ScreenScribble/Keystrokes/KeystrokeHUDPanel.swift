@@ -73,6 +73,7 @@ struct KeystrokeHUDView: View {
     @Bindable var state: SessionState
     @Bindable var store: KeystrokeHUDStore
     @Namespace private var glassNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var frameAlignment: Alignment {
         switch state.keystrokePosition {
@@ -93,6 +94,7 @@ struct KeystrokeHUDView: View {
     }
 
     private var pillTransition: AnyTransition {
+        if reduceMotion { return .opacity }
         let isTop = (state.keystrokePosition == .topLeft || state.keystrokePosition == .topRight)
         let insertY: CGFloat = isTop ? -10 : 10
         let removeY: CGFloat = isTop ? -6 : 6
@@ -135,23 +137,30 @@ struct KeystrokeHUDView: View {
                 }
                 .padding(10)
             }
-            .animation(.spring(response: 0.32, dampingFraction: 0.84), value: store.entries)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.entries)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frameAlignment)
     }
 
     private func keycapPill(_ entry: KeystrokeEntry) -> some View {
-        Text(entry.displayText)
-            .font(.system(size: 19, weight: .semibold, design: .rounded))
-            .monospaced()
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .glassEffect(.regular, in: Capsule())
+        KeystrokeKeycap(text: entry.displayText)
             .glassEffectID(
                 state.keystrokeStyle == .singlePill ? "single-keystroke-pill" : entry.id.uuidString,
                 in: glassNamespace
             )
             .transition(pillTransition)
+    }
+}
+
+struct KeystrokeKeycap: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 19, weight: .semibold, design: .rounded))
+            .monospaced()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .glassEffect(.regular, in: Capsule())
     }
 }

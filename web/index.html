@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScreenScribble</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.mjs"></script>
+</head>
+<body>
+<header>
+  <h1>ScreenScribble</h1>
+  <div><button id="settings" aria-haspopup="dialog">Settings</button><button id="export">Export PNG</button></div>
+</header>
+<main id="surface" data-board="white">
+  <canvas id="ink" aria-label="Drawing canvas"></canvas>
+  <canvas id="fade" aria-hidden="true"></canvas>
+  <canvas id="gesture" aria-hidden="true"></canvas>
+  <div id="focus" hidden></div>
+  <p id="hint">Draw anywhere to start.</p>
+  <div id="dock">
+    <div id="options" hidden></div>
+    <div class="bar" role="group" aria-label="Drawing toolbar">
+      <button data-tool="pen" title="Pen (P)">Pen</button>
+      <button data-tool="sharpie" title="Sharpie (S)">Sharpie</button>
+      <button data-tool="eraser" title="Eraser (E)">Eraser</button>
+      <button data-tool="focus" title="Focus (F)">Focus</button>
+      <button id="tool-options" aria-expanded="false" aria-controls="options">Tool options</button>
+      <span class="divider"></span>
+      <button id="boards" aria-expanded="false" aria-controls="options">Board</button>
+      <span class="divider"></span>
+      <button id="undo" aria-label="Undo" title="Undo (⌘/Ctrl+Z)">↶</button>
+      <button id="redo" aria-label="Redo" title="Redo (⌘/Ctrl+Shift+Z)">↷</button>
+      <button id="clear" title="Clear canvas (C)">Clear</button>
+    </div>
+  </div>
+</main>
+<footer><output id="status" aria-live="polite"></output><span>Press P, S, E, or F to switch tools</span></footer>
+<dialog id="preferences" aria-labelledby="preferences-title">
+  <form method="dialog">
+    <div class="dialog-head"><h2 id="preferences-title">Settings</h2><button autofocus>Done</button></div>
+    <label>Sharpie fade <input id="duration" type="range" min=".4" max="3" step=".1" value="1"><output for="duration">1.0 s</output></label>
+    <label>Focus dimming <input id="dim" type="range" min=".25" max=".85" step=".05" value=".6"><output for="dim">60%</output></label>
+  </form>
+</dialog>
+</body>
+</html>

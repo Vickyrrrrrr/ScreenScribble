@@ -1,0 +1,35 @@
+* { box-sizing: border-box; }
+:root { font: 14px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #22232a; background: #e8e9ee; }
+body { margin: 0 auto; width: min(1440px, 100%); min-height: 100dvh; padding: 26px 34px 20px; display: grid; grid-template-rows: auto minmax(420px, 1fr) auto; gap: 16px; }
+header, footer, .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1, h2 { margin: 0; letter-spacing: -.045em; }
+h1 { font-size: clamp(19px, 3vw, 27px); }
+header div { display: flex; gap: 7px; }
+button { font: inherit; font-weight: 580; color: inherit; cursor: pointer; border: 1px solid transparent; background: transparent; border-radius: 9px; padding: 7px 10px; min-height: 34px; white-space: nowrap; transition: background .12s, transform .12s; }
+button:hover:enabled { background: #77798820; }
+button[aria-pressed=true], button[aria-expanded=true] { background: #7779882a; border-color: #77798837; }
+button:active:enabled { transform: scale(.96); }
+button:disabled { opacity: .33; cursor: default; }
+button:focus-visible { outline: 2px solid #5177d5; outline-offset: 2px; }
+#export, .dialog-head button { background: #242630; color: #fff; }
+#surface { position: relative; overflow: hidden; isolation: isolate; border-radius: 22px; background: #fafafb; border: 1px solid #fff; touch-action: none; }
+#surface[data-board=black] { background: #181a1e; color: #f4f5f9; border-color: #42434b; }
+#surface[data-board=screen] { background: repeating-conic-gradient(#f0f0f3 0% 25%, #fff 0% 50%) 50% / 22px 22px; }
+canvas, #focus { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#focus { background: radial-gradient(circle at var(--x) var(--y), transparent calc(var(--radius) * .68), rgb(0 0 0 / var(--dim)) var(--radius)); }
+#hint { position: absolute; top: 38%; width: 100%; text-align: center; opacity: .55; pointer-events: none; }
+#dock { position: absolute; bottom: 18px; left: 0; right: 0; display: grid; justify-items: center; gap: 8px; padding: 0 10px; pointer-events: none; }
+.bar, #options { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px; padding: 5px; background: #f7f8fbea; border: 1px solid #fff; border-radius: 15px; backdrop-filter: blur(20px); box-shadow: 0 4px 22px #1b1d3424; pointer-events: auto; }
+[data-board=black] :is(.bar, #options) { background: #34363eea; border-color: #666872; }
+#options { padding-inline: 9px; gap: 5px; }
+#options label { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+.divider { margin: 0 4px; width: 1px; height: 20px; background: currentColor; opacity: .15; }
+.swatch { min-width: 33px; padding: 5px; }
+.swatch span { display: block; margin: auto; width: 15px; height: 15px; border-radius: 50%; border: 1px solid #8885; }
+footer { min-height: 20px; color: #555862; font-size: 12px; }
+dialog { width: min(420px, calc(100% - 32px)); border: 1px solid white; border-radius: 19px; background: #f6f6f9; color: #22232a; padding: 22px; box-shadow: 0 22px 65px #171a2b50; }
+dialog::backdrop { background: #17192b52; }
+dialog label { display: grid; grid-template-columns: 1fr 120px 44px; gap: 8px; align-items: center; margin-top: 16px; }
+[hidden] { display: none !important; }
+@media (max-width: 600px) { body { padding: 14px 10px; gap: 10px; } .bar button { padding-inline: 6px; font-size: 12px; } footer span { display: none; } }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }

@@ -55,4 +55,20 @@ final class EraserHitTestTests: XCTestCase {
         )
         XCTAssertTrue(hit)
     }
+
+    func testSweepIncludesTangentBetweenSamplePositions() {
+        let dot = [CGPoint(x: 1.75, y: 10)]
+        let bounds = StrokeGeometry.boundingBox(for: dot, lineWidth: 2)
+        let start = CGPoint(x: 0, y: 0)
+        let end = CGPoint(x: 14, y: 0)
+
+        XCTAssertTrue(StrokeGeometry.hitsPolylineAlongSegment(
+            points: dot, boundingBox: bounds, strokeWidth: 2,
+            from: start, to: end, eraserRadius: 9
+        ))
+        XCTAssertFalse(StrokeGeometry.hitsPolylineAlongSegment(
+            points: dot, boundingBox: bounds, strokeWidth: 2,
+            from: start, to: end, eraserRadius: 8.9
+        ))
+    }
 }

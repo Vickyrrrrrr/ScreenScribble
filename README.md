@@ -6,13 +6,13 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 
 ## Features
 
-- **Pen** (`1` / `P`) — Smooth freehand ink with O(1) incremental quadratic midpoint curves, 7 high-contrast colors, and 3 stroke widths (Fine / Medium / Bold).
-- **Sharpie** (`2` / `S`) — Smooth glowing marker strokes using the same quadratic curve engine as Pen, layered with soft shadow glow and a hot bright core. Switchable between **Persistent** (stays on screen and selectively erasable) and **Auto-Fade Timeout** (pure GPU fade).
-- **Eraser** (`3` / `E`) — Fast bounding-box-culled object eraser that selectively removes Pen and Sharpie strokes on contact.
-- **Focus Spotlight** (`4` / `F`) — Continuous cursor-following, borderless soft circular highlight that dims everything outside, powered by a 5-layer GPU cutout with zero per-frame rasterization. Adjustable in Settings (`40–500 pt`) or live via scroll wheel / `[` `]`.
-- **Board Mode** (`5` / `W`) — Instantly switch between **Transparent** screen overlay, **Whiteboard (Light)**, and **Blackboard (Dark)** backdrops.
+- **Pen** (`P`) — Smooth freehand ink with O(1) incremental quadratic midpoint curves, 7 high-contrast colors, and 3 stroke widths (Fine / Medium / Bold).
+- **Sharpie** (`S`) — Smooth glowing marker strokes using the same quadratic curve engine as Pen, layered with soft shadow glow and a hot bright core. Switchable between **Persistent** (stays on screen and selectively erasable) and **Auto-Fade Timeout** (pure GPU fade).
+- **Eraser** (`E`) — Fast bounding-box-culled object eraser that selectively removes Pen and Sharpie strokes on contact.
+- **Focus Spotlight** (`F`) — Continuous cursor-following, borderless soft circular highlight that dims everything outside, powered by a 5-layer GPU cutout with zero per-frame rasterization. Adjustable in Settings (`40–500 pt`) or live via scroll wheel / `[` `]`.
+- **Board Mode** (`W`) — Instantly switch between **Transparent** screen overlay, **Whiteboard (Light)**, and **Blackboard (Dark)** backdrops.
 - **Clear & Undo/Redo** (`C`, `⌘Z` / `⌘⇧Z`) — Instant one-click wipe with Undo support.
-- **Menu Bar First & Opt-In Toolbar** — Lives unobtrusively in the macOS menu bar (`LSUIElement`), dynamically updating its menu bar icon to match the active tool (and reverting to `scribble` when hidden). The floating Liquid Glass toolbar stays hidden on activation until toggled via the menu bar or `T`, with crisp hover feedback on every tool.
+- **Menu Bar First & Opt-In Toolbar** — Lives unobtrusively in the macOS menu bar (`LSUIElement`), dynamically updating its menu bar icon to match the active tool (and reverting to `scribble` when hidden). The floating Liquid Glass toolbar stays hidden on activation until toggled via the menu bar or `T`. Use **Tool Options** for ink colors, stroke width, Sharpie persistence, and Focus radius. Undo and Redo are also available on the toolbar.
 - **Per-Display Scribble Selection** — All displays are enabled by default; uncheck any display in the Menu Bar (`Displays`) or **Settings → General** to completely exclude it so excluded monitors behave 100% normally with no overlay.
 - **Show Keystrokes (KeyCastr-Style HUD)** — Independently toggleable (`⌘⇧K` or Menu Bar) Liquid Glass keystroke overlay displaying all keystrokes while automatically suppressing password/Secure Input fields (`IsSecureEventInputEnabled()`). Configurable in **Settings → Keystrokes** (Single Pill vs. Stack, Vertical vs. Horizontal, 1–10 retained keystrokes, 0.5–5.0s duration, screen position).
 - **Retained Drawings by Default** — Hiding the overlay (`Esc` or global hotkey `⌘⇧A`) preserves your strokes until cleared, with an optional **Auto-Clear on Hide** switch.
@@ -93,23 +93,32 @@ Required only if you want **Show Keystrokes** (`⌘⇧K`) to display keystrokes 
 - Toggle **ScreenScribble** **ON**, then click **Restart ScreenScribble** in the menu bar.
 - *(If macOS has a stale permission entry after updating from an older build, run `tccutil reset ListenEvent com.screenscribble.app` in Terminal and re-add the app.)*
 
+## Browser workspace
+
+Run `python3 -m http.server 3000 --directory web` from the repository root and open [the workspace](http://localhost:3000). Draw with Pen or Sharpie, erase strokes, switch boards, adjust the spotlight, and export a PNG. The browser draws inside the page. System-wide annotation, global hotkeys, and keystroke capture are features of the macOS app.
+
+`node --test web/tests/history.test.mjs` checks the browser history against an independent snapshot model. `scripts/check-annotation-history.sh` model-checks erase, interruption, and undo order with TLC. The browser end-to-end test is `python3 web/tests/browser.py` with the preview server and Playwright's Chromium installed.
+
 ## Building & Running
 
 Open `ScreenScribble.xcodeproj` in Xcode and press `⌘R`, or build and test from the command line:
 
 ```bash
-# Run unit tests
-xcodebuild -project ScreenScribble.xcodeproj -scheme ScreenScribble -destination 'platform=macOS' test
+# Run unit and native UI tests
+xcodebuild -project ScreenScribble.xcodeproj -scheme ScreenScribble -destination 'platform=macOS' \
+  -parallel-testing-enabled NO -resultBundlePath ScreenScribble.xcresult test
 
 # Build Release app
 xcodebuild -project ScreenScribble.xcodeproj -scheme ScreenScribble -configuration Release -destination 'platform=macOS' build
 ```
 
+The UI tests use a macOS desktop session. Open the result bundle in Xcode to see the screenshots attached to the drawing and board tests.
+
 ## Releases (GitHub Actions on macOS 27)
 
 ScreenScribble includes automated **macOS 27 (`xcode-27`)** CI and Release workflows:
 
-- **CI (`.github/workflows/ci.yml`):** Runs unit tests and verifies Release builds on every push and pull request.
+- **CI (`.github/workflows/ci.yml`):** Runs native tests and packages the Release build in parallel. The artifacts include UI screenshots and an Apple Silicon app ZIP.
 - **Release (`.github/workflows/release.yml`):** Automatically runs tests, builds the macOS 27 `arm64` `.app`, packages `.dmg`, `.zip`, and SHA-256 checksums, tags `v<version>`, and publishes a GitHub Release whenever the version is bumped on `main` (or when a `v*.*.*` tag is pushed).
 
 To publish a new release:

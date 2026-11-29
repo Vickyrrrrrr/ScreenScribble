@@ -1,0 +1,55 @@
+name: Web and annotation history
+
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'verification/history/**'
+      - 'scripts/check-annotation-history.sh'
+      - 'ScreenScribble/Canvas/AnnotationCanvasView.swift'
+      - 'ScreenScribble/Windows/OverlayWindowManager.swift'
+      - '.github/workflows/web.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'verification/history/**'
+      - 'scripts/check-annotation-history.sh'
+      - 'ScreenScribble/Canvas/AnnotationCanvasView.swift'
+      - 'ScreenScribble/Windows/OverlayWindowManager.swift'
+      - '.github/workflows/web.yml'
+
+concurrency:
+  group: web-history-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /web/
+            /verification/history/
+            /scripts/check-annotation-history.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Compare browser history with the reference model
+        run: node --test web/tests/history.test.mjs
+      - name: Model-check the erase transaction
+        run: scripts/check-annotation-history.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run browser end-to-end test
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+          python -m http.server 3000 --bind 127.0.0.1 --directory web &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --fail --retry 5 --retry-connrefused --silent http://127.0.0.1:3000/ >/dev/null
+          python web/tests/browser.py

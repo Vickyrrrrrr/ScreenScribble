@@ -44,7 +44,6 @@ final class OverlayWindowManager {
     private func wireStateCallbacks() {
         state.onToggleOverlay = { [weak self] in self?.toggleOverlay() }
         state.onShowOverlay = { [weak self] in self?.showOverlay() }
-        state.onHideOverlay = { [weak self] in self?.hideOverlay(suppressAutoClear: false) }
         state.onClearCanvas = { [weak self] in self?.clearAllCanvases() }
         state.onUndo = { [weak self] in self?.undoActiveCanvas() }
         state.onRedo = { [weak self] in self?.redoActiveCanvas() }
@@ -315,6 +314,7 @@ final class OverlayWindowManager {
     private func syncAllCanvases() {
         let cursorLocation = NSEvent.mouseLocation
         for entry in canvasPanels.values {
+            entry.view.finishActiveGestureIfNeeded()
             entry.view.syncBoardMode()
             entry.view.syncToolAndFocusState(cursorScreenPoint: cursorLocation)
         }
@@ -333,12 +333,14 @@ final class OverlayWindowManager {
 
     private func clearAllCanvases() {
         for entry in canvasPanels.values {
+            entry.view.finishActiveGestureIfNeeded()
             entry.view.clearAll(recordUndo: true)
         }
         refreshHistoryState()
     }
 
     private func undoActiveCanvas() {
+        activeCanvasView()?.finishActiveGestureIfNeeded()
         if let target = activeCanvasView(), target.canUndo {
             target.undo()
         } else if let anyUndoable = canvasPanels.values.first(where: { $0.view.canUndo })?.view {
@@ -348,6 +350,7 @@ final class OverlayWindowManager {
     }
 
     private func redoActiveCanvas() {
+        activeCanvasView()?.finishActiveGestureIfNeeded()
         if let target = activeCanvasView(), target.canRedo {
             target.redo()
         } else if let anyRedoable = canvasPanels.values.first(where: { $0.view.canRedo })?.view {

@@ -120,6 +120,7 @@ jobs:
             -project ScreenScribble.xcodeproj \
             -scheme ScreenScribble \
             -destination 'platform=macOS,arch=arm64' \
+            -only-testing:ScreenScribbleTests \
             test
 
       - name: Build Release app bundle

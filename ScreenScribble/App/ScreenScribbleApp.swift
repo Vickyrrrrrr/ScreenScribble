@@ -9,11 +9,37 @@ final class AppController {
     let onboardingController = PermissionOnboardingWindowController()
 
     init() {
-        let session = SessionState()
+        let defaults: UserDefaults
+        #if DEBUG
+        let uiTestSuite = "com.screenscribble.uitests.preferences"
+        let isUITesting = ProcessInfo.processInfo.arguments.contains("--ui-testing")
+        if isUITesting, let testDefaults = UserDefaults(suiteName: uiTestSuite) {
+            testDefaults.removePersistentDomain(forName: uiTestSuite)
+            defaults = testDefaults
+        } else {
+            defaults = .standard
+        }
+        #else
+        defaults = .standard
+        #endif
+
+        let session = SessionState(defaults: defaults)
         self.state = session
         self.windowManager = OverlayWindowManager(state: session)
-        let updater = UpdateManager()
+        let updater = UpdateManager(defaults: defaults)
         self.updateManager = updater
+
+        #if DEBUG
+        if isUITesting {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.state.setToolbarVisible(true)
+                self.windowManager.showOverlay()
+            }
+            return
+        }
+        #endif
+
         updater.checkOnLaunchIfNeeded()
         presentOnboardingOnFirstLaunchIfNeeded()
     }
@@ -203,10 +229,8 @@ struct ScreenScribbleApp: App {
 
         Toggle("Pass-Through Mode", isOn: Binding(
             get: { state.effectivePassThrough },
-            set: { newValue in
-                if state.fnKeyMode == .draw {
-                    state.setFnKeyMode(newValue ? .draw : .passThrough)
-                } else if state.isPassThrough != newValue {
+            set: { enabled in
+                if state.effectivePassThrough != enabled {
                     state.togglePassThrough()
                 }
             }
@@ -235,18 +259,6 @@ struct ScreenScribbleApp: App {
         }
         .disabled(!state.hasStrokes)
         .menuKeyboardShortcut(state.shortcut(for: .clearCanvas))
-
-        Divider()
-
-        Toggle("Sharpie: Persistent Strokes", isOn: Binding(
-            get: { state.sharpiePersistent },
-            set: { state.sharpiePersistent = $0 }
-        ))
-
-        Toggle("Auto-Clear on Hide", isOn: Binding(
-            get: { state.autoClearOnHide },
-            set: { state.autoClearOnHide = $0 }
-        ))
 
         Divider()
 

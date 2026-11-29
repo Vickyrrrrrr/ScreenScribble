@@ -145,6 +145,13 @@ enum StrokeGeometry {
         to end: CGPoint,
         eraserRadius: CGFloat
     ) -> Bool {
+        if start == end {
+            return hitsPolyline(
+                points: points, boundingBox: boundingBox, strokeWidth: strokeWidth,
+                at: start, eraserRadius: eraserRadius
+            )
+        }
+
         let hitRadius = eraserRadius + strokeWidth * 0.5
         let segMinX = min(start.x, end.x) - hitRadius
         let segMinY = min(start.y, end.y) - hitRadius
@@ -156,20 +163,39 @@ enum StrokeGeometry {
         )
         guard boundingBox.intersects(segRect) else { return false }
 
-        let dist = hypot(end.x - start.x, end.y - start.y)
-        let step = max(eraserRadius * 0.5, 4.0)
-        let steps = max(1, Int(ceil(dist / step)))
-        for s in 0...steps {
-            let t = CGFloat(s) / CGFloat(steps)
-            let sample = CGPoint(
-                x: start.x + (end.x - start.x) * t,
-                y: start.y + (end.y - start.y) * t
-            )
-            if hitsPolyline(points: points, boundingBox: boundingBox, strokeWidth: strokeWidth, at: sample, eraserRadius: eraserRadius) {
+        let threshold = hitRadius * hitRadius
+        guard let first = points.first else { return false }
+        if points.count == 1 {
+            return pointToSegmentDistanceSquared(point: first, segmentStart: start, segmentEnd: end) <= threshold
+        }
+
+        for index in 1..<points.count {
+            let a = points[index - 1]
+            let b = points[index]
+            guard max(a.x, b.x) >= segRect.minX, min(a.x, b.x) <= segRect.maxX,
+                  max(a.y, b.y) >= segRect.minY, min(a.y, b.y) <= segRect.maxY else { continue }
+            if crosses(start, end, a, b)
+                || pointToSegmentDistanceSquared(point: a, segmentStart: start, segmentEnd: end) <= threshold
+                || pointToSegmentDistanceSquared(point: b, segmentStart: start, segmentEnd: end) <= threshold
+                || pointToSegmentDistanceSquared(point: start, segmentStart: a, segmentEnd: b) <= threshold
+                || pointToSegmentDistanceSquared(point: end, segmentStart: a, segmentEnd: b) <= threshold {
                 return true
             }
         }
         return false
+    }
+
+    private static func crosses(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint) -> Bool {
+        func orientation(_ a: CGPoint, _ b: CGPoint, _ p: CGPoint) -> CGFloat {
+            (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+        }
+
+        func opposite(_ a: CGFloat, _ b: CGFloat) -> Bool {
+            (a < 0 && b > 0) || (a > 0 && b < 0)
+        }
+
+        return opposite(orientation(a, b, c), orientation(a, b, d))
+            && opposite(orientation(c, d, a), orientation(c, d, b))
     }
 }
 
