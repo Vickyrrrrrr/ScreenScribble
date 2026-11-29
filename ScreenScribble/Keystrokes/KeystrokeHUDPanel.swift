@@ -2,14 +2,16 @@ import AppKit
 import SwiftUI
 
 /// Click-through, non-activating Liquid Glass HUD panel displaying live keystrokes on an enabled screen.
-/// Automatically orders out when empty so idle CPU/GPU cost is 0.0%.
+/// Uses a fixed, generously sized transparent canvas anchored to the chosen screen edge/corner so pills
+/// glide and fade smoothly at 120Hz with ZERO NSWindow frame resize jitter, and orders out automatically
+/// once the final exit animation completes (0.0% idle CPU/GPU).
 final class KeystrokeHUDPanel: NSPanel {
-    private var currentScreen: NSScreen?
-    private var currentPosition: KeystrokePosition = .bottomCenter
+    private var lastScreenFrame: NSRect = .zero
+    private var lastPosition: KeystrokePosition = .bottomCenter
 
     init(state: SessionState, store: KeystrokeHUDStore) {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: 220, height: 64),
+            contentRect: NSRect(x: 0, y: 0, width: 680, height: 420),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -25,65 +27,64 @@ final class KeystrokeHUDPanel: NSPanel {
         isMovable = false
         ignoresMouseEvents = true
 
-        let rootView = KeystrokeHUDView(state: state, store: store) { [weak self] newSize in
-            self?.reposition(for: newSize)
-        }
-        contentView = NSHostingView(rootView: rootView)
+        contentView = NSHostingView(rootView: KeystrokeHUDView(state: state, store: store))
     }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
     func updatePlacement(screen: NSScreen, position: KeystrokePosition) {
-        currentScreen = screen
-        currentPosition = position
-        contentView?.layoutSubtreeIfNeeded()
-        let size = contentView?.fittingSize ?? frame.size
-        reposition(for: size)
-    }
-
-    private func reposition(for size: CGSize) {
-        guard let screen = currentScreen ?? NSScreen.main ?? NSScreen.screens.first,
-              size.width > 4, size.height > 4 else { return }
-
         let visible = screen.visibleFrame
-        let w = ceil(size.width)
-        let h = ceil(size.height)
-        let marginX: CGFloat = 28
-        let marginY: CGFloat = 34
+        guard visible != lastScreenFrame || position != lastPosition else { return }
+        lastScreenFrame = visible
+        lastPosition = position
+
+        let marginX: CGFloat = 24
+        let marginY: CGFloat = 28
+        let panelW = min(max(360, visible.width - marginX * 2), 780)
+        let panelH = min(max(120, visible.height - marginY * 2), 540)
 
         let x: CGFloat
         let y: CGFloat
-        switch currentPosition {
+        switch position {
         case .bottomLeft:
             x = visible.minX + marginX
             y = visible.minY + marginY
         case .bottomCenter:
-            x = visible.midX - w * 0.5
+            x = visible.midX - panelW * 0.5
             y = visible.minY + marginY
         case .bottomRight:
-            x = visible.maxX - w - marginX
+            x = visible.maxX - panelW - marginX
             y = visible.minY + marginY
         case .topLeft:
             x = visible.minX + marginX
-            y = visible.maxY - h - marginY
+            y = visible.maxY - panelH - marginY
         case .topRight:
-            x = visible.maxX - w - marginX
-            y = visible.maxY - h - marginY
+            x = visible.maxX - panelW - marginX
+            y = visible.maxY - panelH - marginY
         }
 
-        setFrame(NSRect(x: round(x), y: round(y), width: w, height: h), display: true)
+        setFrame(NSRect(x: round(x), y: round(y), width: round(panelW), height: round(panelH)), display: true)
     }
 }
 
-/// Native macOS 27 Liquid Glass renderer for single-pill and vertical/horizontal stacked keystrokes.
+/// Graceful macOS 27 Liquid Glass renderer for single-pill and vertical/horizontal stacked keystrokes.
 struct KeystrokeHUDView: View {
     @Bindable var state: SessionState
     @Bindable var store: KeystrokeHUDStore
-    var onSizeChange: ((CGSize) -> Void)? = nil
     @Namespace private var glassNamespace
 
-    private var horizontalAlignment: HorizontalAlignment {
+    private var frameAlignment: Alignment {
+        switch state.keystrokePosition {
+        case .bottomLeft: return .bottomLeading
+        case .bottomCenter: return .bottom
+        case .bottomRight: return .bottomTrailing
+        case .topLeft: return .topLeading
+        case .topRight: return .topTrailing
+        }
+    }
+
+    private var stackHorizontalAlignment: HorizontalAlignment {
         switch state.keystrokePosition {
         case .bottomLeft, .topLeft: return .leading
         case .bottomRight, .topRight: return .trailing
@@ -91,32 +92,52 @@ struct KeystrokeHUDView: View {
         }
     }
 
+    private var pillTransition: AnyTransition {
+        let isTop = (state.keystrokePosition == .topLeft || state.keystrokePosition == .topRight)
+        let insertY: CGFloat = isTop ? -10 : 10
+        let removeY: CGFloat = isTop ? -6 : 6
+
+        return .asymmetric(
+            insertion: .opacity
+                .combined(with: .scale(scale: 0.88))
+                .combined(with: .offset(y: insertY)),
+            removal: .opacity
+                .combined(with: .scale(scale: 0.92))
+                .combined(with: .offset(y: removeY))
+        )
+    }
+
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            Group {
-                if state.keystrokeStyle == .singlePill || state.keystrokeDirection == .horizontal {
-                    HStack(spacing: 8) {
-                        ForEach(store.entries) { entry in
-                            keycapPill(entry)
+        ZStack(alignment: frameAlignment) {
+            Color.clear
+
+            GlassEffectContainer(spacing: 8) {
+                Group {
+                    if state.keystrokeStyle == .singlePill {
+                        ZStack {
+                            ForEach(store.entries) { entry in
+                                keycapPill(entry)
+                            }
                         }
-                    }
-                } else {
-                    VStack(alignment: horizontalAlignment, spacing: 6) {
-                        ForEach(store.entries) { entry in
-                            keycapPill(entry)
+                    } else if state.keystrokeDirection == .horizontal {
+                        HStack(spacing: 8) {
+                            ForEach(store.entries) { entry in
+                                keycapPill(entry)
+                            }
+                        }
+                    } else {
+                        VStack(alignment: stackHorizontalAlignment, spacing: 7) {
+                            ForEach(store.entries) { entry in
+                                keycapPill(entry)
+                            }
                         }
                     }
                 }
+                .padding(10)
             }
-            .padding(10)
+            .animation(.spring(response: 0.32, dampingFraction: 0.84), value: store.entries)
         }
-        .animation(.snappy(duration: 0.18), value: store.entries)
-        .fixedSize()
-        .onGeometryChange(for: CGSize.self) { proxy in
-            proxy.size
-        } action: { newSize in
-            onSizeChange?(newSize)
-        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frameAlignment)
     }
 
     private func keycapPill(_ entry: KeystrokeEntry) -> some View {
@@ -131,6 +152,6 @@ struct KeystrokeHUDView: View {
                 state.keystrokeStyle == .singlePill ? "single-keystroke-pill" : entry.id.uuidString,
                 in: glassNamespace
             )
-            .transition(.scale(scale: 0.88).combined(with: .opacity))
+            .transition(pillTransition)
     }
 }

@@ -1,0 +1,171 @@
+import AppKit
+import SwiftUI
+
+/// First-install Liquid Glass onboarding sheet/window that checks and requests all macOS permissions
+/// once up front (Input Monitoring + Accessibility) with one-click Restart support.
+struct PermissionOnboardingView: View {
+    @Bindable var state: SessionState
+    @Bindable var keystrokeMonitor: KeystrokeMonitor
+    var onDismiss: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 14) {
+                Image(systemName: "scribble.variable")
+                    .font(.system(size: 32, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 54, height: 54)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Welcome to ScreenScribble")
+                        .font(.title2.weight(.semibold))
+                    Text("Grant optional macOS permissions once so global keystrokes and Fn-key switching work across all apps.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(spacing: 10) {
+                permissionRow(
+                    title: "Input Monitoring",
+                    subtitle: "Enables KeyCastr-style Show Keystrokes across all apps (password fields are automatically excluded).",
+                    granted: keystrokeMonitor.hasInputMonitoring,
+                    buttonTitle: "Open…"
+                ) {
+                    keystrokeMonitor.openInputMonitoringSettings()
+                }
+
+                permissionRow(
+                    title: "Accessibility",
+                    subtitle: "Enables zero-CPU global Fn-key pass-through/draw detection and backup keystroke capture.",
+                    granted: keystrokeMonitor.hasAccessibility,
+                    buttonTitle: "Open…"
+                ) {
+                    keystrokeMonitor.openAccessibilitySettings()
+                }
+            }
+
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+                Text("If ScreenScribble isn't listed in System Settings, click **Reveal App** and drag it into the list, then **Restart App**.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            HStack(spacing: 10) {
+                Button("Reveal App") {
+                    keystrokeMonitor.revealAppInFinder()
+                }
+                .buttonStyle(.bordered)
+
+                Button("Restart App") {
+                    state.hasCompletedOnboarding = true
+                    AppRelauncher.relaunch()
+                }
+                .buttonStyle(.bordered)
+
+                Spacer()
+
+                Button(keystrokeMonitor.hasPermission ? "Done" : "Skip for Now") {
+                    state.hasCompletedOnboarding = true
+                    onDismiss()
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(22)
+        .frame(width: 490)
+        .onAppear {
+            // Trigger native macOS TCC registration/prompts for all permissions at once on first install.
+            keystrokeMonitor.requestPermissions()
+        }
+        .task {
+            while !Task.isCancelled && !(keystrokeMonitor.hasInputMonitoring && keystrokeMonitor.hasAccessibility) {
+                try? await Task.sleep(for: .seconds(1.2))
+                keystrokeMonitor.refreshPermissionStatus()
+            }
+        }
+    }
+
+    private func permissionRow(
+        title: String,
+        subtitle: String,
+        granted: Bool,
+        buttonTitle: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                .font(.system(size: 18))
+                .foregroundStyle(granted ? .green : .orange)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer()
+
+            if granted {
+                Text("Granted")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.green)
+            } else {
+                Button(buttonTitle, action: action)
+                    .buttonStyle(.bordered)
+            }
+        }
+        .padding(12)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// Manages presenting the one-time first-install permissions window cleanly for an LSUIElement menu bar app.
+@MainActor
+final class PermissionOnboardingWindowController {
+    private var window: NSWindow?
+
+    func present(state: SessionState, keystrokeMonitor: KeystrokeMonitor) {
+        if let existing = window {
+            NSApplication.shared.activate()
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let contentView = PermissionOnboardingView(
+            state: state,
+            keystrokeMonitor: keystrokeMonitor
+        ) { [weak self] in
+            self?.close()
+        }
+
+        let hosting = NSHostingController(rootView: contentView)
+        let win = NSWindow(contentViewController: hosting)
+        win.title = "ScreenScribble Setup"
+        win.styleMask = [.titled, .closable, .fullSizeContentView]
+        win.titlebarAppearsTransparent = true
+        win.isMovableByWindowBackground = true
+        win.isReleasedWhenClosed = false
+        win.center()
+        win.level = .floating
+        self.window = win
+
+        NSApplication.shared.activate()
+        win.makeKeyAndOrderFront(nil)
+    }
+
+    func close() {
+        window?.close()
+        window = nil
+    }
+}

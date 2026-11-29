@@ -6,6 +6,7 @@ final class AppController {
     let state: SessionState
     let windowManager: OverlayWindowManager
     let updateManager: UpdateManager
+    let onboardingController = PermissionOnboardingWindowController()
 
     init() {
         let session = SessionState()
@@ -14,6 +15,26 @@ final class AppController {
         let updater = UpdateManager()
         self.updateManager = updater
         updater.checkOnLaunchIfNeeded()
+        presentOnboardingOnFirstLaunchIfNeeded()
+    }
+
+    private func presentOnboardingOnFirstLaunchIfNeeded() {
+        // Never pop up onboarding windows during automated XCTest host runs.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        guard !state.hasCompletedOnboarding else { return }
+
+        let monitor = windowManager.keystrokeMonitor
+        monitor.refreshPermissionStatus()
+        if monitor.hasInputMonitoring && monitor.hasAccessibility {
+            state.hasCompletedOnboarding = true
+            return
+        }
+
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self, !self.state.hasCompletedOnboarding else { return }
+            self.onboardingController.present(state: self.state, keystrokeMonitor: self.windowManager.keystrokeMonitor)
+        }
     }
 }
 
@@ -260,6 +281,10 @@ struct ScreenScribbleApp: App {
             state.onOpenSettings?()
         }
         .menuKeyboardShortcut(state.shortcut(for: .openSettings))
+
+        Button("Restart ScreenScribble") {
+            AppRelauncher.relaunch()
+        }
 
         Button("Quit ScreenScribble") {
             NSApplication.shared.terminate(nil)

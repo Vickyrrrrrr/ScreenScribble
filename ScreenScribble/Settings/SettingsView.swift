@@ -380,6 +380,11 @@ private struct KeystrokesSettingsPane: View {
                                 keystrokeMonitor.revealAppInFinder()
                             }
                             .buttonStyle(.bordered)
+
+                            Button("Restart App") {
+                                AppRelauncher.relaunch()
+                            }
+                            .buttonStyle(.bordered)
                         }
                     }
                 }

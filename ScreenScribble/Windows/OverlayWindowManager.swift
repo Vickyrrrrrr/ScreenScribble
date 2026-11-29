@@ -21,6 +21,7 @@ final class OverlayWindowManager {
     private var canvasPanels: [CGDirectDisplayID: (panel: CanvasPanel, view: AnnotationCanvasView)] = [:]
     private var toolbarPanel: ToolbarPanel?
     private var keystrokeHUDPanel: KeystrokeHUDPanel?
+    private var hudOrderOutTask: Task<Void, Never>?
     private var lastActiveDisplayID: CGDirectDisplayID?
     private var screenObserver: NSObjectProtocol?
 
@@ -228,6 +229,8 @@ final class OverlayWindowManager {
             }
             syncKeystrokeHUDPanel()
         } else {
+            hudOrderOutTask?.cancel()
+            hudOrderOutTask = nil
             keystrokeMonitor.stop()
             keystrokeStore.clear()
             keystrokeHUDPanel?.orderOut(nil)
@@ -235,10 +238,26 @@ final class OverlayWindowManager {
     }
 
     private func syncKeystrokeHUDPanel() {
-        guard state.showKeystrokes, !keystrokeStore.entries.isEmpty else {
+        guard state.showKeystrokes else {
+            hudOrderOutTask?.cancel()
+            hudOrderOutTask = nil
             keystrokeHUDPanel?.orderOut(nil)
             return
         }
+
+        if keystrokeStore.entries.isEmpty {
+            // Delay orderOut slightly so the final keystroke pill completes its graceful fade/slide exit animation.
+            hudOrderOutTask?.cancel()
+            hudOrderOutTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(420))
+                guard !Task.isCancelled, let self, self.keystrokeStore.entries.isEmpty else { return }
+                self.keystrokeHUDPanel?.orderOut(nil)
+            }
+            return
+        }
+
+        hudOrderOutTask?.cancel()
+        hudOrderOutTask = nil
 
         if keystrokeHUDPanel == nil {
             keystrokeHUDPanel = KeystrokeHUDPanel(state: state, store: keystrokeStore)

@@ -99,12 +99,15 @@ final class KeystrokeAndDisplayTests: XCTestCase {
 
         let state = SessionState(defaults: defaults)
 
-        // All displays enabled by default
+        // All displays enabled by default; keystrokes disabled by default on fresh install; onboarding not yet completed
         XCTAssertTrue(state.isDisplayEnabled("display-A"))
         XCTAssertTrue(state.isDisplayEnabled("display-B"))
+        XCTAssertFalse(state.showKeystrokes)
+        XCTAssertFalse(state.hasCompletedOnboarding)
 
-        // Exclude display-B
+        // Exclude display-B and mark onboarding complete
         state.setDisplayEnabled(false, for: "display-B")
+        state.hasCompletedOnboarding = true
         XCTAssertTrue(state.isDisplayEnabled("display-A"))
         XCTAssertFalse(state.isDisplayEnabled("display-B"))
 
@@ -119,8 +122,9 @@ final class KeystrokeAndDisplayTests: XCTestCase {
         XCTAssertEqual(state.keystrokeMaxCount, 10)
         XCTAssertEqual(state.keystrokeDuration, 5.0, accuracy: 0.001)
 
-        // Reload from UserDefaults
+        // Reload from UserDefaults (simulates app relaunch / macOS reboot)
         let reloaded = SessionState(defaults: defaults)
+        XCTAssertTrue(reloaded.hasCompletedOnboarding)
         XCTAssertTrue(reloaded.isDisplayEnabled("display-A"))
         XCTAssertFalse(reloaded.isDisplayEnabled("display-B"))
         XCTAssertTrue(reloaded.showKeystrokes)

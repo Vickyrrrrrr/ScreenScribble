@@ -589,6 +589,7 @@ final class SessionState {
         static let keystrokeMaxCount = "keystrokeMaxCount"
         static let keystrokeDuration = "keystrokeDuration"
         static let keystrokePosition = "keystrokePosition"
+        static let hasCompletedOnboarding = "hasCompletedOnboarding"
     }
 
     private let defaults: UserDefaults
@@ -755,6 +756,13 @@ final class SessionState {
         }
     }
 
+    /// Persisted flag tracking whether first-install permission onboarding has completed.
+    var hasCompletedOnboarding: Bool {
+        didSet {
+            defaults.set(hasCompletedOnboarding, forKey: DefaultsKey.hasCompletedOnboarding)
+        }
+    }
+
     /// Persisted configurable keyboard shortcuts keyed by action.
     var shortcuts: [ShortcutAction: KeyShortcut] {
         didSet {
@@ -846,6 +854,7 @@ final class SessionState {
         let savedDuration = defaults.double(forKey: DefaultsKey.keystrokeDuration)
         self.keystrokeDuration = savedDuration > 0 ? min(max(savedDuration, 0.5), 5.0) : 1.8
         self.keystrokePosition = defaults.string(forKey: DefaultsKey.keystrokePosition).flatMap(KeystrokePosition.init(rawValue:)) ?? .bottomCenter
+        self.hasCompletedOnboarding = defaults.bool(forKey: DefaultsKey.hasCompletedOnboarding)
         self.connectedDisplays = DisplayInfo.connectedDisplays()
 
         var loadedShortcuts: [ShortcutAction: KeyShortcut] = [:]
