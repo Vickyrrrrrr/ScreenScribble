@@ -130,5 +130,16 @@ final class KeystrokeAndDisplayTests: XCTestCase {
 
         reloaded.enableAllDisplays()
         XCTAssertTrue(reloaded.isDisplayEnabled("display-B"))
+
+        // Show Keystrokes toggles strictly independently of annotation overlay visibility
+        reloaded.isOverlayVisible = false
+        reloaded.showKeystrokes = true
+        XCTAssertFalse(reloaded.isOverlayVisible)
+        XCTAssertTrue(reloaded.showKeystrokes)
+
+        reloaded.isOverlayVisible = true
+        reloaded.showKeystrokes = false
+        XCTAssertTrue(reloaded.isOverlayVisible)
+        XCTAssertFalse(reloaded.showKeystrokes)
     }
 }

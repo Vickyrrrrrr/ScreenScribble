@@ -223,6 +223,8 @@ final class OverlayWindowManager {
                         duration: self.state.keystrokeDuration
                     )
                 }
+            } else {
+                keystrokeMonitor.refreshPermissionStatus()
             }
             syncKeystrokeHUDPanel()
         } else {

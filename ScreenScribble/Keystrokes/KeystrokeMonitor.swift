@@ -21,6 +21,9 @@ final class KeystrokeMonitor {
 
     func refreshPermissionStatus() {
         hasPermission = CGPreflightListenEventAccess()
+        if hasPermission && isRunning && eventTap == nil {
+            installGlobalEventTap()
+        }
     }
 
     func requestPermissionAndOpenSettings() {
@@ -50,6 +53,12 @@ final class KeystrokeMonitor {
         }
 
         // Passive listen-only global event tap captures keystrokes across all apps.
+        installGlobalEventTap()
+        isRunning = true
+    }
+
+    private func installGlobalEventTap() {
+        guard eventTap == nil else { return }
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
         let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -106,8 +115,6 @@ final class KeystrokeMonitor {
             self.runLoopSource = source
             self.hasPermission = true
         }
-
-        isRunning = true
     }
 
     func stop() {

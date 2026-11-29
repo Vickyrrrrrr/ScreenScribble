@@ -52,10 +52,16 @@ struct ScreenScribbleApp: App {
     private var menuBarContent: some View {
         let state = controller.state
 
-        Button(state.isOverlayVisible ? "Hide Overlay" : "Start Annotating") {
+        Button(state.isOverlayVisible ? "Hide Annotations" : "Start Annotating") {
             state.toggleOverlay()
         }
         .menuKeyboardShortcut(state.shortcut(for: .toggleOverlay))
+
+        Toggle("Show Keystrokes", isOn: Binding(
+            get: { state.showKeystrokes },
+            set: { state.showKeystrokes = $0 }
+        ))
+        .menuKeyboardShortcut(state.shortcut(for: .toggleKeystrokes))
 
         Divider()
 
@@ -157,12 +163,6 @@ struct ScreenScribbleApp: App {
             set: { state.setToolbarVisible($0) }
         ))
         .menuKeyboardShortcut(state.shortcut(for: .toggleToolbar))
-
-        Toggle("Show Keystrokes", isOn: Binding(
-            get: { state.showKeystrokes },
-            set: { state.showKeystrokes = $0 }
-        ))
-        .menuKeyboardShortcut(state.shortcut(for: .toggleKeystrokes))
 
         Menu("Displays (\(state.enabledDisplayCount)/\(state.connectedDisplays.count))") {
             ForEach(state.connectedDisplays) { display in
