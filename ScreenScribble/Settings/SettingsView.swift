@@ -365,26 +365,45 @@ private struct KeystrokesSettingsPane: View {
                     }
 
                     if !keystrokeMonitor.hasPermission {
-                        HStack(spacing: 8) {
-                            Button("Input Monitoring…") {
-                                keystrokeMonitor.openInputMonitoringSettings()
-                            }
-                            .buttonStyle(.borderedProminent)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("1. Open **Input Monitoring…** (or **Accessibility…** — either works).\n2. Because releases are ad-hoc signed, macOS may not auto-list the app: click **+** at the bottom-left and pick **/Applications/ScreenScribble.app** (or click **Reveal App** and drag it in).\n3. Toggle **ScreenScribble** ON, then click **Restart App**.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
 
-                            Button("Accessibility…") {
-                                keystrokeMonitor.openAccessibilitySettings()
-                            }
-                            .buttonStyle(.bordered)
+                            HStack(spacing: 8) {
+                                Button("Input Monitoring…") {
+                                    keystrokeMonitor.openInputMonitoringSettings()
+                                }
+                                .buttonStyle(.borderedProminent)
 
-                            Button("Reveal App") {
-                                keystrokeMonitor.revealAppInFinder()
-                            }
-                            .buttonStyle(.bordered)
+                                Button("Accessibility…") {
+                                    keystrokeMonitor.openAccessibilitySettings()
+                                }
+                                .buttonStyle(.bordered)
 
-                            Button("Restart App") {
-                                AppRelauncher.relaunch()
+                                Button("Reveal App") {
+                                    keystrokeMonitor.revealAppInFinder()
+                                }
+                                .buttonStyle(.bordered)
+
+                                Button("Restart App") {
+                                    AppRelauncher.relaunch()
+                                }
+                                .buttonStyle(.bordered)
                             }
-                            .buttonStyle(.bordered)
+
+                            HStack(spacing: 6) {
+                                Text("Still won't toggle after an update?")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                Button("Copy Terminal Reset Command") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString("tccutil reset ListenEvent com.screenscribble.app", forType: .string)
+                                }
+                                .buttonStyle(.link)
+                                .font(.caption2)
+                            }
                         }
                     }
                 }

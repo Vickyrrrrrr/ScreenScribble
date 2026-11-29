@@ -56,6 +56,12 @@ Built with **Swift 6**, **AppKit + Core Animation (`CALayer`)** for locked 120Hz
 xattr -cr /Applications/ScreenScribble.app
 ```
 
+4. **Enable Global Keystrokes (optional, for Show Keystrokes across all apps):**
+   - Open **System Settings → Privacy & Security → Input Monitoring** (or **Accessibility** — either works).
+   - Because ad-hoc signed apps aren't always auto-listed by macOS, click **`+`** at the bottom-left and choose **`/Applications/ScreenScribble.app`** (or click **Reveal App** inside ScreenScribble Settings and drag it into the list).
+   - Toggle **ScreenScribble** **ON**, then click **Restart ScreenScribble** in the menu bar.
+   - *(If macOS has a stale permission entry after updating from an older build, run `tccutil reset ListenEvent com.screenscribble.app` in Terminal and re-add the app.)*
+
 ## Building & Running
 
 Open `ScreenScribble.xcodeproj` in Xcode and press `⌘R`, or build and test from the command line:

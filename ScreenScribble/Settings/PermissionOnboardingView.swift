@@ -47,13 +47,29 @@ struct PermissionOnboardingView: View {
                 }
             }
 
-            HStack(spacing: 8) {
-                Image(systemName: "info.circle")
-                    .foregroundStyle(.secondary)
-                Text("If ScreenScribble isn't listed in System Settings, click **Reveal App** and drag it into the list, then **Restart App**.")
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(.secondary)
+                    Text("Not seeing ScreenScribble in System Settings?")
+                        .font(.caption.weight(.semibold))
+                }
+                Text("Ad-hoc signed builds aren't always auto-listed by macOS. Click **+** in **Input Monitoring** (or **Accessibility**) and choose **/Applications/ScreenScribble.app**, or click **Reveal App** and drag it into the list — then toggle it ON and click **Restart App**.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 8) {
+                    Text("Stale entry after an update?")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Button("Copy TCC Reset Command") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString("tccutil reset ListenEvent com.screenscribble.app", forType: .string)
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption2)
+                }
             }
 
             Divider()
