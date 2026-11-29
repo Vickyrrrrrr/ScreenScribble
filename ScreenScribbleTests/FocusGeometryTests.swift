@@ -42,6 +42,22 @@ final class FocusGeometryTests: XCTestCase {
         XCTAssertEqual(totalVisibleArea, area(bounds), accuracy: 0.001)
     }
 
+    func testSeamlessOverlapLayoutExpandsCenterTileAndEliminatesEdgeGaps() {
+        let bounds = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let layout = FocusCutoutLayout.compute(bounds: bounds, center: CGPoint(x: 500, y: 400), radius: 100, overlap: 2)
+
+        // Center tile has 2pt opaque rim beyond radius 100 on all 4 sides
+        XCTAssertEqual(layout.centerTileFrame, CGRect(x: 398, y: 298, width: 204, height: 204))
+        // Strips overlap into that opaque rim (top starts at 500 <= tile.maxY 502, bottom ends at 300 >= tile.minY 298)
+        XCTAssertLessThan(layout.topStrip.minY, layout.centerTileFrame.maxY)
+        XCTAssertGreaterThan(layout.bottomStrip.maxY, layout.centerTileFrame.minY)
+        XCTAssertGreaterThan(layout.leftStrip.maxX, layout.centerTileFrame.minX)
+        XCTAssertLessThan(layout.rightStrip.minX, layout.centerTileFrame.maxX)
+        // Left/right strips also overlap top/bottom strips vertically
+        XCTAssertLessThan(layout.leftStrip.minY, layout.bottomStrip.maxY)
+        XCTAssertGreaterThan(layout.leftStrip.maxY, layout.topStrip.minY)
+    }
+
     private func area(_ rect: CGRect) -> CGFloat {
         max(0, rect.width) * max(0, rect.height)
     }

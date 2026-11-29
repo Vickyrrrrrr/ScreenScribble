@@ -120,6 +120,7 @@ final class AnnotationCanvasView: NSView {
         activePenLayer.frame = bounds
         activeSharpieLayer.frame = bounds
         focusSpotlightLayer.frame = bounds
+        focusSpotlightLayer.relayoutIfActive()
         CATransaction.commit()
     }
 
